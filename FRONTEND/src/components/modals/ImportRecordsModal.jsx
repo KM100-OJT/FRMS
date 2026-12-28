@@ -544,63 +544,65 @@ export default function ImportRecordsModal({
                     overflow: 'hidden',
                   }}
                 >
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      paddingHorizontal: 10,
-                      paddingVertical: 8,
-                      backgroundColor: subtleBg,
-                      borderBottomWidth: 1,
-                      borderBottomColor: borderCol,
-                    }}
-                  >
-                    <Text style={{ width: 92, fontSize: 10.5, fontWeight: '800', color: mutedCol }}>DATE</Text>
-                    <Text style={{ flex: 1.5, fontSize: 10.5, fontWeight: '800', color: mutedCol }}>DESCRIPTION</Text>
-                    <Text style={{ flex: 1, fontSize: 10.5, fontWeight: '800', color: mutedCol }}>SOURCE</Text>
-                    <Text style={{ width: 96, fontSize: 10.5, fontWeight: '800', color: mutedCol, textAlign: 'right' }}>AMOUNT</Text>
-                    <Text style={{ width: 82, fontSize: 10.5, fontWeight: '800', color: mutedCol, textAlign: 'right' }}>STATUS</Text>
-                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={isMobile} contentContainerStyle={{ minWidth: isMobile ? 540 : '100%', flexDirection: 'column' }}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        backgroundColor: subtleBg,
+                        borderBottomWidth: 1,
+                        borderBottomColor: borderCol,
+                      }}
+                    >
+                      <Text style={{ width: 92, fontSize: 10.5, fontWeight: '800', color: mutedCol }}>DATE</Text>
+                      <Text style={{ flex: 1.5, minWidth: 140, fontSize: 10.5, fontWeight: '800', color: mutedCol }}>DESCRIPTION</Text>
+                      <Text style={{ flex: 1, minWidth: 100, fontSize: 10.5, fontWeight: '800', color: mutedCol }}>SOURCE</Text>
+                      <Text style={{ width: 96, fontSize: 10.5, fontWeight: '800', color: mutedCol, textAlign: 'right' }}>AMOUNT</Text>
+                      <Text style={{ width: 82, fontSize: 10.5, fontWeight: '800', color: mutedCol, textAlign: 'right' }}>STATUS</Text>
+                    </View>
 
-                  <ScrollView style={{ maxHeight: 200 }}>
-                    {combinedRows.slice(0, 150).map((row, idx) => (
-                      <View
-                        key={`imp-row-${row.sourceFile}-${row.rowNumber}-${idx}`}
-                        style={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          paddingHorizontal: 10,
-                          paddingVertical: 7,
-                          borderBottomWidth: 1,
-                          borderBottomColor: isLight ? '#f1f5f9' : '#1e293b',
-                          backgroundColor: row.valid ? 'transparent' : 'rgba(239, 68, 68, 0.05)',
-                        }}
-                      >
-                        <Text style={{ width: 92, fontSize: 11.5, color: textCol, fontVariant: ['tabular-nums'] }}>
-                          {row.receipt_date || row.raw_date || '—'}
-                        </Text>
-                        <Text numberOfLines={1} style={{ flex: 1.5, fontSize: 11.5, color: textCol, paddingRight: 8 }}>
-                          {row.description || `${entity} ${entryType === 'sales' ? 'Sales' : 'Expense'}`}
-                        </Text>
-                        <Text numberOfLines={1} style={{ flex: 1, fontSize: 11.5, color: mutedCol, paddingRight: 8 }}>
-                          {row.establishment}
-                        </Text>
-                        <Text style={{ width: 96, fontSize: 11.5, fontWeight: '700', color: textCol, textAlign: 'right', fontVariant: ['tabular-nums'] }}>
-                          {formatPeso(row.amount)}
-                        </Text>
-                        <Text
-                          numberOfLines={1}
+                    <ScrollView style={{ maxHeight: 200 }}>
+                      {combinedRows.slice(0, 150).map((row, idx) => (
+                        <View
+                          key={`imp-row-${row.sourceFile}-${row.rowNumber}-${idx}`}
                           style={{
-                            width: 82,
-                            fontSize: 10.5,
-                            fontWeight: '700',
-                            textAlign: 'right',
-                            color: row.valid ? '#059669' : '#dc2626',
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingHorizontal: 10,
+                            paddingVertical: 7,
+                            borderBottomWidth: 1,
+                            borderBottomColor: isLight ? '#f1f5f9' : '#1e293b',
+                            backgroundColor: row.valid ? 'transparent' : 'rgba(239, 68, 68, 0.05)',
                           }}
                         >
-                          {row.valid ? 'Ready' : row.errors[0]}
-                        </Text>
-                      </View>
-                    ))}
+                          <Text style={{ width: 92, fontSize: 11.5, color: textCol, fontVariant: ['tabular-nums'] }}>
+                            {row.receipt_date || row.raw_date || '—'}
+                          </Text>
+                          <Text numberOfLines={1} style={{ flex: 1.5, minWidth: 140, fontSize: 11.5, color: textCol, paddingRight: 8 }}>
+                            {row.description || `${entity} ${entryType === 'sales' ? 'Sales' : 'Expense'}`}
+                          </Text>
+                          <Text numberOfLines={1} style={{ flex: 1, minWidth: 100, fontSize: 11.5, color: mutedCol, paddingRight: 8 }}>
+                            {row.establishment}
+                          </Text>
+                          <Text style={{ width: 96, fontSize: 11.5, fontWeight: '700', color: textCol, textAlign: 'right', fontVariant: ['tabular-nums'] }}>
+                            {formatPeso(row.amount)}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              width: 82,
+                              fontSize: 10.5,
+                              fontWeight: '700',
+                              textAlign: 'right',
+                              color: row.valid ? '#059669' : '#dc2626',
+                            }}
+                          >
+                            {row.valid ? 'Ready' : row.errors[0]}
+                          </Text>
+                        </View>
+                      ))}
+                    </ScrollView>
                   </ScrollView>
                 </View>
               </View>

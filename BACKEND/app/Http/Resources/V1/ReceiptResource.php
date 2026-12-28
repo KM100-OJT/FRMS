@@ -32,6 +32,7 @@ class ReceiptResource extends JsonResource
             'file_format' => $this->file_format ?: 'JPG',
             'file_size' => $this->file_size ?: '0 KB',
             'file_path' => $this->file_path ?: '',
+            'has_file' => isset($this->has_file) ? (bool) $this->has_file : !empty($this->file_path),
             'notes' => $this->notes ?: '',
             'tags' => is_array($this->tags) ? $this->tags : [],
             'preview_data' => $this->preview_data ?: null,

@@ -172,7 +172,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'sales',
                       subCategory: 'sales-2026-petc',
                       title: 'Sales',
-                      label: 'PETC > Sales 2026',
+                      label: 'PETC > Sales',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -181,7 +181,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'income',
                       subCategory: 'income-2026-petc',
                       title: 'Income',
-                      label: 'PETC > Income 2026',
+                      label: 'PETC > Income',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -190,7 +190,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'expenses',
                       subCategory: 'expenses-2026-petc',
                       title: 'Expenses',
-                      label: 'PETC > Expenses 2026',
+                      label: 'PETC > Expenses',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -225,7 +225,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'sales',
                       subCategory: 'knoah-mari-sales-2026',
                       title: 'Sales',
-                      label: 'Knoah Mari > Sales 2026',
+                      label: 'Knoah Mari > Sales',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -234,7 +234,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'income',
                       subCategory: 'knoah-mari-income-2026',
                       title: 'Income',
-                      label: 'Knoah Mari > Income 2026',
+                      label: 'Knoah Mari > Income',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -243,7 +243,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'expenses',
                       subCategory: 'knoah-mari-2026',
                       title: 'Expenses',
-                      label: 'Knoah Mari > Expenses 2026',
+                      label: 'Knoah Mari > Expenses',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -286,7 +286,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'sales',
                       subCategory: 'red-goose-sales-2026',
                       title: 'Sales',
-                      label: 'Red Goose > Sales 2026',
+                      label: 'Red Goose > Sales',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -295,7 +295,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'income',
                       subCategory: 'red-goose-income-2026',
                       title: 'Income',
-                      label: 'Red Goose > Income 2026',
+                      label: 'Red Goose > Income',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -304,7 +304,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'expenses',
                       subCategory: 'red-goose-2026',
                       title: 'Expenses',
-                      label: 'Red Goose > Expenses 2026',
+                      label: 'Red Goose > Expenses',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -347,7 +347,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'sales',
                       subCategory: 'stc-sales-2026',
                       title: 'Sales',
-                      label: 'STC > Sales 2026',
+                      label: 'STC > Sales',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -356,7 +356,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'income',
                       subCategory: 'stc-income-2026',
                       title: 'Income',
-                      label: 'STC > Income 2026',
+                      label: 'STC > Income',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -365,7 +365,7 @@ export default React.memo(function SidebarDirectory({
                       type: 'expenses',
                       subCategory: 'stc-2026',
                       title: 'Expenses',
-                      label: 'STC > Expenses 2026',
+                      label: 'STC > Expenses',
                       color: '#78716c',
                       icon: Folder,
                     },
@@ -506,7 +506,7 @@ export default React.memo(function SidebarDirectory({
 
                             {expandedNodes['petc-insurance'] && (
                               <View style={{ paddingLeft: 18 }}>
-                                {['2026', '2027'].map(yr => {
+                                {Array.from({ length: Math.max(2, new Date().getFullYear() - 2026 + 2) }, (_, i) => String(2026 + i)).map(yr => {
                                   const yrKey = `petc-insurance-${yr}`;
                                   return (
                                     <View key={yr}>
@@ -584,37 +584,6 @@ export default React.memo(function SidebarDirectory({
                   </View>
                   );
                 })}
-
-              {/* Combined All Supplies (Consumables across all branches) */}
-              {(isAdmin || hasAllBranchesScope) && (
-                <View style={styles.categoryBlock}>
-                  <View
-                    style={[
-                      styles.treeItem,
-                      activeNav.type === 'consumables' && activeNav.subCategory === 'all-supplies' && styles.treeItemActive,
-                      { justifyContent: 'space-between' }
-                    ]}
-                  >
-                    <TouchableOpacity
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}
-                      onPress={() => {
-                        setActiveNav({
-                          type: 'consumables',
-                          year: null,
-                          month: null,
-                          subCategory: 'all-supplies',
-                          label: 'Consumables > All Supplies'
-                        });
-                      }}
-                    >
-                      <Package size={15} color={activeNav.type === "consumables" && activeNav.subCategory === "all-supplies" ? p.primary : "#78716c"} />
-                      <Text style={[styles.treeCategoryTitle, activeNav.type === 'consumables' && activeNav.subCategory === 'all-supplies' && styles.treeTextActive]} numberOfLines={1}>
-                        ALL SUPPLIES
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
             </ScrollView>
 
 

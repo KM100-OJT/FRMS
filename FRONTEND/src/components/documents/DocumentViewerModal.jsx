@@ -82,7 +82,7 @@ export default function DocumentViewerModal({
     let cancelled = false;
     fetchReceiptImageWithCache(viewItem).then(uri => {
       if (!cancelled && uri) setFetchedImageUri(uri);
-    });
+    }).catch(() => {});
     return () => { cancelled = true; };
   }, [viewItem?.id, viewItem?.filePath, viewItem?.previewData?.image]);
 

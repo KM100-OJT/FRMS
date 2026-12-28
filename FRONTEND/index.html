@@ -48,13 +48,25 @@
       console.error('Global startup error:', event);
       var root = document.getElementById('root');
       if (root && (!root.children || root.children.length === 0)) {
-        root.innerHTML = '<div style="min-height:100vh;background-color:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;font-family:sans-serif;">' +
-          '<div style="max-width:480px;width:100%;background-color:#0f172a;padding:24px;border-radius:14px;border:1px solid #ef4444;text-align:center;">' +
-          '<h2 style="color:#ef4444;margin:0 0 10px 0;">Startup Diagnostic</h2>' +
-          '<p style="color:#94a3b8;font-size:13px;margin:0 0 14px 0;">' + (event.message || 'An error prevented the app from mounting.') + '</p>' +
-          '<pre style="text-align:left;background:#020617;padding:10px;border-radius:8px;font-size:10px;color:#fca5a5;overflow:auto;max-height:160px;margin-bottom:16px;">' + (event.error ? event.error.stack : (event.filename + ':' + event.lineno)) + '</pre>' +
-          '<button onclick="localStorage.clear();sessionStorage.clear();window.location.reload();" style="background-color:#0284c7;color:#fff;border:none;padding:10px 18px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Clear Cache & Reload</button>' +
-          '</div></div>';
+        var wrap = document.createElement('div');
+        wrap.style.cssText = 'min-height:100vh;background-color:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px;font-family:sans-serif;';
+        var card = document.createElement('div');
+        card.style.cssText = 'max-width:460px;width:100%;background-color:#0f172a;padding:24px;border-radius:14px;border:1px solid #ef4444;text-align:center;';
+        var heading = document.createElement('h2');
+        heading.style.cssText = 'color:#ef4444;margin:0 0 10px 0;';
+        heading.textContent = 'Startup Diagnostic';
+        var msg = document.createElement('p');
+        msg.style.cssText = 'color:#94a3b8;font-size:13px;margin:0 0 16px 0;';
+        msg.textContent = 'An unexpected error prevented the application from loading.';
+        var btn = document.createElement('button');
+        btn.style.cssText = 'background-color:#0284c7;color:#fff;border:none;padding:10px 18px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;';
+        btn.textContent = 'Clear Cache & Reload';
+        btn.onclick = function () { localStorage.clear(); sessionStorage.clear(); window.location.reload(); };
+        card.appendChild(heading);
+        card.appendChild(msg);
+        card.appendChild(btn);
+        wrap.appendChild(card);
+        root.appendChild(wrap);
       }
     });
   </script>

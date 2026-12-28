@@ -1,17 +1,38 @@
-import React from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { Package, FileSpreadsheet, Eye, Edit3, Trash2 } from 'lucide-react';
+import { Package, Eye, Edit3, Trash2 } from 'lucide-react';
 import { DEFAULT_BRAND } from '../../constants/branding';
-import { AnalyticsDashboard } from './AnalyticsDashboard';
+import ChartJsCanvas from '../charts/ChartJsCanvas';
+
+const DONUT_PALETTE = [
+  '#0284C7', // Blue
+  '#22C55E', // Green
+  '#F87171', // Coral
+  '#FACC15', // Yellow
+  '#4F46E5', // Indigo
+  '#38BDF8', // Sky
+  '#F97316', // Orange
+  '#F43F5E', // Rose
+  '#10B981', // Emerald
+  '#A1887F', // Taupe
+];
+
+function formatCompactPeso(v) {
+  const n = Number(v) || 0;
+  if (n >= 1_000_000) return `₱${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `₱${(n / 1_000).toFixed(1)}K`;
+  return `₱${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+}
+
+function formatFullPeso(v) {
+  return `₱${(Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 export default React.memo(function ConsumablesTableView({
   filteredItems = [],
   onViewItem,
   onEditItem,
   onDeleteItem,
-  onVisibleItemsChange,
-  onAddConsumable,
-  onExportExcel,
   isAdmin,
   isLight,
   isMobile = false,
@@ -33,8 +54,6 @@ export default React.memo(function ConsumablesTableView({
         ? 'Red Goose Store Consumables'
         : (activeNav?.label?.replace('Consumables > ', '') || 'Consumables & Supplies');
 
-  const scopeLabel = activeNav?.subCategory || activeNav?.label?.replace('Consumables > ', '') || '';
-
   const getParticulars = (item, idx) => {
     const preview = item.previewData || {};
     return item.title || preview.particulars || item.fileName?.replace(/\.item$/i, '') || `Item ${idx + 1}`;
@@ -55,57 +74,299 @@ export default React.memo(function ConsumablesTableView({
               </View>
             </View>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {onExportExcel ? (
-              <TouchableOpacity
-                style={[styles.exportExcelBtn, isLight && styles.exportExcelBtnLight, { paddingHorizontal: 12, paddingVertical: 8 }]}
-                onPress={onExportExcel}
-                title="Export this consumables table to formal Excel spreadsheet"
-              >
-                <FileSpreadsheet size={14} color={isLight ? '#059669' : '#34d399'} />
-                <Text style={[styles.exportExcelBtnText, isLight && styles.exportExcelBtnTextLight]}>Export Excel</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
         </View>
 
-        <AnalyticsDashboard
-          variant="consumables"
+        <ConsumablesDonutCard
           items={filteredItems}
+          getParticulars={getParticulars}
+          title="Consumables by Item"
+          subtitle="Share of stored supplies by item"
           isLight={isLight}
           isMobile={isMobile}
-          scopeLabel={scopeLabel}
+        />
+
+        <ConsumablesRecordTable
+          items={filteredItems}
+          isLight={isLight}
+          styles={styles}
+          p={p}
           onViewItem={onViewItem}
+          onEditItem={onEditItem}
           onDeleteItem={onDeleteItem}
-          onVisibleItemsChange={onVisibleItemsChange}
           isAdmin={isAdmin}
-          breakdownLabel="Consumables by Supplier"
-          getBreakdownKey={(it) => it.supplier || it.previewData?.supplier || (it.establishment && it.establishment !== it.entity ? it.establishment : null) || 'Unspecified'}
-          rankedLabel="Most Used Consumables"
-          getRankedLabel={(it) => getParticulars(it, 0)}
-          getRankedValue={(it) => {
-            const qty = parseFloat(it.quantity ?? it.previewData?.quantity);
-            if (Number.isFinite(qty) && qty > 0) return qty;
-            return Number(it.__amount ?? it.amount) || 0;
-          }}
-          rankedValueLabel="Ranked by quantity used (falls back to amount when quantity is missing)."
-          renderRecordedEntries={({ items: recordItems }) => (
-            <ConsumablesRecordTable
-              items={recordItems}
-              isLight={isLight}
-              styles={styles}
-              p={p}
-              onViewItem={onViewItem}
-              onEditItem={onEditItem}
-              onDeleteItem={onDeleteItem}
-              isAdmin={isAdmin}
-            />
-          )}
         />
       </ScrollView>
     </View>
   );
 });
+
+function ConsumablesDonutCard({ items, getParticulars, title, subtitle, isLight, isMobile }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
+
+  const { slices, totalValue, usingQtyFallback } = useMemo(() => {
+    const map = new Map();
+    let sumAmt = 0;
+    let sumQty = 0;
+
+    items.forEach((item, idx) => {
+      const label = String(getParticulars(item, idx) || 'Unspecified').trim();
+      const preview = item.previewData || {};
+      const amt = parseFloat(item.amount) || parseFloat(preview.amount) || 0;
+      const qty = parseFloat(item.quantity ?? preview.quantity ?? 1) || 1;
+      sumAmt += Math.max(0, amt);
+      sumQty += Math.max(0, qty);
+
+      const cur = map.get(label) || { label, amount: 0, qty: 0 };
+      cur.amount += Math.max(0, amt);
+      cur.qty += Math.max(0, qty);
+      map.set(label, cur);
+    });
+
+    const useQty = sumAmt <= 0 && sumQty > 0;
+    const rawList = [...map.values()]
+      .map(entry => ({
+        ...entry,
+        metric: useQty ? entry.qty : entry.amount,
+      }))
+      .filter(e => e.metric > 0)
+      .sort((a, b) => b.metric - a.metric);
+
+    const top = rawList.slice(0, 9);
+    const rest = rawList.slice(9);
+    if (rest.length > 0) {
+      top.push({
+        label: 'Other',
+        amount: rest.reduce((s, r) => s + r.amount, 0),
+        qty: rest.reduce((s, r) => s + r.qty, 0),
+        metric: rest.reduce((s, r) => s + r.metric, 0),
+      });
+    }
+
+    const total = top.reduce((s, e) => s + e.metric, 0);
+    const colored = top.map((entry, idx) => ({
+      ...entry,
+      color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+      pct: total > 0 ? Math.round((entry.metric / total) * 100) : 0,
+      exactPct: total > 0 ? (entry.metric / total) * 100 : 0,
+    }));
+
+    return { slices: colored, totalValue: total, usingQtyFallback: useQty };
+  }, [items, getParticulars]);
+
+  const slicesRef = useRef(slices);
+  slicesRef.current = slices;
+
+  const pctLabelsPlugin = useMemo(() => ({
+    id: 'consumablesSlicePctLabels',
+    afterDatasetsDraw(chart) {
+      const meta = chart.getDatasetMeta(0);
+      if (!meta?.data?.length) return;
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      meta.data.forEach((arc, idx) => {
+        const slice = slicesRef.current[idx];
+        if (!slice) return;
+        const sweep = (arc.endAngle ?? 0) - (arc.startAngle ?? 0);
+        // Only draw % label inside slices wide enough to fit cleanly
+        if (sweep < 0.28) return;
+        const midAngle = ((arc.startAngle ?? 0) + (arc.endAngle ?? 0)) / 2;
+        const r = ((arc.innerRadius ?? 0) + (arc.outerRadius ?? 0)) / 2;
+        const x = arc.x + Math.cos(midAngle) * r;
+        const y = arc.y + Math.sin(midAngle) * r;
+        ctx.fillText(`${slice.pct}%`, x, y);
+      });
+
+      ctx.restore();
+    },
+  }), []);
+
+  const borderSep = isLight ? '#ffffff' : '#1e293b';
+
+  const chartData = useMemo(() => ({
+    labels: slices.map(s => s.label),
+    datasets: [
+      {
+        data: slices.map(s => s.metric),
+        backgroundColor: slices.map((s, idx) => (
+          hoverIdx == null || hoverIdx === idx ? s.color : `${s.color}55`
+        )),
+        hoverBackgroundColor: slices.map(s => s.color),
+        borderColor: borderSep,
+        borderWidth: slices.length > 1 ? 2 : 0,
+        hoverOffset: 6,
+      },
+    ],
+  }), [slices, hoverIdx, borderSep]);
+
+  const chartOptions = useMemo(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '46%',
+    animation: { duration: 480, easing: 'easeOutQuart' },
+    layout: { padding: 8 },
+    onHover: (event, elements) => {
+      const target = event?.native?.target;
+      if (target) target.style.cursor = elements?.length ? 'pointer' : 'default';
+      if (elements && elements.length > 0) {
+        const idx = elements[0].index;
+        setHoverIdx(prev => (prev === idx ? prev : idx));
+      } else {
+        setHoverIdx(prev => (prev !== null ? null : prev));
+      }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0f172a',
+        titleColor: '#e2e8f0',
+        bodyColor: '#ffffff',
+        padding: 10,
+        cornerRadius: 8,
+        displayColors: true,
+        callbacks: {
+          label: (ctx) => {
+            const s = slicesRef.current[ctx.dataIndex];
+            if (!s) return '';
+            if (usingQtyFallback) return ` ${s.qty.toLocaleString()} units (${s.exactPct.toFixed(1)}%)`;
+            return ` ${formatFullPeso(s.amount)} (${s.exactPct.toFixed(1)}%)`;
+          },
+        },
+      },
+    },
+  }), [usingQtyFallback]);
+
+  const cardBg = isLight ? '#ffffff' : '#1e293b';
+  const cardBorder = isLight ? '#e2e8f0' : '#334155';
+  const textPrimary = isLight ? '#0f172a' : '#f8fafc';
+  const textMuted = isLight ? '#64748b' : '#94a3b8';
+
+  return (
+    <View
+      style={{
+        backgroundColor: cardBg,
+        borderWidth: 1,
+        borderColor: cardBorder,
+        borderRadius: 14,
+        padding: isMobile ? 16 : 20,
+        gap: 14,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <View style={{ gap: 2 }}>
+          <Text style={{ fontSize: 15, fontWeight: '800', color: textPrimary }}>{title}</Text>
+          <Text style={{ fontSize: 12, color: textMuted }}>{subtitle}</Text>
+        </View>
+        {totalValue > 0 ? (
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: isLight ? '#f1f5f9' : '#0f172a', borderWidth: 1, borderColor: cardBorder }}>
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color: textPrimary, fontVariant: ['tabular-nums'] }}>
+              {usingQtyFallback ? `${totalValue.toLocaleString()} total units` : `Total ${formatFullPeso(totalValue)}`}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {slices.length === 0 ? (
+        <View style={{ paddingVertical: 32, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontSize: 12.5, fontWeight: '600', color: textMuted }}>
+            No stored consumables to chart yet.
+          </Text>
+        </View>
+      ) : (
+        <View style={{ alignItems: 'center', gap: 16 }}>
+          <View style={{ width: 220, height: 220 }}>
+            <ChartJsCanvas
+              type="doughnut"
+              data={chartData}
+              options={chartOptions}
+              plugins={[pctLabelsPlugin]}
+              updateMode="none"
+              width={220}
+              height={220}
+              accessibilityLabel="Consumables distribution donut chart"
+            />
+          </View>
+
+          {/* Two-column centered legend matching the reference layout */}
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 460,
+              display: 'grid',
+              gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))',
+              columnGap: 20,
+              rowGap: 8,
+            }}
+          >
+            {slices.map((slice, idx) => {
+              const isActive = hoverIdx === idx;
+              return (
+                <button
+                  key={`${slice.label}-${idx}`}
+                  type="button"
+                  onMouseEnter={() => setHoverIdx(idx)}
+                  onMouseLeave={() => setHoverIdx(null)}
+                  onClick={() => setHoverIdx(prev => (prev === idx ? null : idx))}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '4px 6px',
+                    borderRadius: 6,
+                    border: 'none',
+                    backgroundColor: isActive ? (isLight ? '#f8fafc' : '#0f172a') : 'transparent',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    minWidth: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: 999,
+                      backgroundColor: slice.color,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: isActive ? 700 : 500,
+                      color: isActive ? textPrimary : textMuted,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      flex: 1,
+                      minWidth: 0,
+                    }}
+                  >
+                    {slice.label}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: textPrimary,
+                      fontVariantNumeric: 'tabular-nums',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {usingQtyFallback ? `${slice.qty}` : formatCompactPeso(slice.amount)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </View>
+      )}
+    </View>
+  );
+}
 
 function ConsumablesRecordTable({ items, isLight, styles, p, onViewItem, onEditItem, onDeleteItem, isAdmin }) {
   const totalItems = items.length;
@@ -261,11 +522,11 @@ function ConsumablesRecordTable({ items, isLight, styles, p, onViewItem, onEditI
   );
 }
 
-function MiniStat({ label, value, valueColor, isLight }) {
+function MiniStat({ label, value, isLight, valueColor }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Text style={{ fontSize: 10, fontWeight: '800', color: isLight ? '#64748b' : '#94a3b8', letterSpacing: 0.4 }}>{label}:</Text>
-      <Text style={{ fontSize: 12, fontWeight: '800', color: valueColor, fontVariant: ['tabular-nums'] }}>{value}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+      <Text style={{ fontSize: 10, fontWeight: '800', color: isLight ? '#64748b' : '#94a3b8', letterSpacing: 0.4 }}>{label}</Text>
+      <Text style={{ fontSize: 15, fontWeight: '800', color: valueColor, fontVariant: ['tabular-nums'] }}>{value}</Text>
     </View>
   );
 }

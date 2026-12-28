@@ -36,10 +36,20 @@ class FileStorageService
         $safeFolder = $this->sanitizeFolder($folder, 'documents');
         $safeName = (string) Str::uuid() . '.' . $extension;
         $relativeDir = sprintf('%s/%s/%s', $safeFolder, date('Y'), date('m'));
-        $storedPath = $file->storeAs($relativeDir, $safeName, $this->disk);
+
+        if ($extension === 'pdf') {
+            $storedPath = $file->storeAs($relativeDir, $safeName, $this->disk);
+            $storedBytes = $file->getSize();
+        } else {
+            $rawBinary = (string) File::get($file->getRealPath());
+            $optimized = $this->optimizeImageBinary($rawBinary, $extension);
+            $storedPath = "{$relativeDir}/{$safeName}";
+            Storage::disk($this->disk)->put($storedPath, $optimized);
+            $storedBytes = strlen($optimized);
+        }
 
         $url = Storage::disk($this->disk)->url($storedPath);
-        $fileSizeKb = round($file->getSize() / 1024, 1) . ' KB';
+        $fileSizeKb = round($storedBytes / 1024, 1) . ' KB';
 
         return [
             'file_name' => $file->getClientOriginalName(),
@@ -87,12 +97,70 @@ class FileStorageService
             $relativeDir = sprintf('%s/%s/%s', $safeFolder, date('Y'), date('m'));
             $fileName = sprintf('%s/%s.%s', $relativeDir, (string) Str::uuid(), $extension);
 
-            Storage::disk($this->disk)->put($fileName, $decodedBinary);
+            $optimized = $this->optimizeImageBinary($decodedBinary, $extension);
+            Storage::disk($this->disk)->put($fileName, $optimized);
 
             return Storage::disk($this->disk)->url($fileName);
         }
 
         return $filePathData;
+    }
+
+    /**
+     * Resize oversized receipt/document images to max 1400px and compress
+     * via GD while keeping OCR text sharp and preserving original format.
+     */
+    protected function optimizeImageBinary(string $binary, string $extension, int $maxDim = 1400, int $jpegQuality = 78): string
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return $binary;
+        }
+
+        $src = @imagecreatefromstring($binary);
+        if (!$src) {
+            return $binary;
+        }
+
+        $origW = imagesx($src);
+        $origH = imagesy($src);
+        if ($origW <= 0 || $origH <= 0) {
+            imagedestroy($src);
+            return $binary;
+        }
+
+        $target = $src;
+        $needsResize = $origW > $maxDim || $origH > $maxDim;
+        if ($needsResize) {
+            $scale = min($maxDim / $origW, $maxDim / $origH);
+            $newW = max(1, (int) round($origW * $scale));
+            $newH = max(1, (int) round($origH * $scale));
+            $resized = imagecreatetruecolor($newW, $newH);
+            if (in_array($extension, ['png', 'webp'], true)) {
+                imagealphablending($resized, false);
+                imagesavealpha($resized, true);
+                $transparent = imagecolorallocatealpha($resized, 0, 0, 0, 127);
+                imagefilledrectangle($resized, 0, 0, $newW, $newH, $transparent);
+            }
+            imagecopyresampled($resized, $src, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
+            imagedestroy($src);
+            $target = $resized;
+        }
+
+        ob_start();
+        $ok = match ($extension) {
+            'png' => imagepng($target, null, 8),
+            'webp' => function_exists('imagewebp') ? imagewebp($target, null, $jpegQuality) : imagejpeg($target, null, $jpegQuality),
+            default => imagejpeg($target, null, $jpegQuality),
+        };
+        $encoded = ob_get_clean();
+        imagedestroy($target);
+
+        if (!$ok || !is_string($encoded) || $encoded === '') {
+            return $binary;
+        }
+
+        // Only replace if resized or strictly smaller than original
+        return ($needsResize || strlen($encoded) < strlen($binary)) ? $encoded : $binary;
     }
 
     /**

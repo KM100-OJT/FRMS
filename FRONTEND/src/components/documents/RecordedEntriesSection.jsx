@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { View, Text, TouchableOpacity, ScrollView, TextInput } from 'react-native';
 import {
@@ -429,6 +429,7 @@ export function RecordedEntriesSection({
   const activePeriodLabel = drill?.label || resolvedMonthLabel;
 
   const [entrySearch, setEntrySearch] = useState('');
+  const deferredEntrySearch = useDeferredValue(entrySearch);
   const [entrySource, setEntrySource] = useState('all');
   const [entrySourceOpen, setEntrySourceOpen] = useState(false);
   const [activeOptionIdx, setActiveOptionIdx] = useState(0);
@@ -589,7 +590,7 @@ export function RecordedEntriesSection({
   }, [recordedVisible, entrySourceOpen]);
 
   const visibleRecordedItems = useMemo(() => {
-    const q = entrySearch.trim().toLowerCase();
+    const q = deferredEntrySearch.trim().toLowerCase();
     let list = entrySource === 'all'
       ? normalizedEntries
       : normalizedEntries.filter((it) => resolveSource(it) === entrySource);
@@ -639,7 +640,7 @@ export function RecordedEntriesSection({
       if (dateCmp !== 0) return dateCmp;
       return String(a.id || '').localeCompare(String(b.id || ''));
     });
-  }, [normalizedEntries, entrySearch, entrySource, entrySort, resolveSource, prettify]);
+  }, [normalizedEntries, deferredEntrySearch, entrySource, entrySort, resolveSource, prettify]);
 
   useEffect(() => {
     onVisibleItemsChange?.({

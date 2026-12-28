@@ -190,4 +190,22 @@ class FileStorageTest extends TestCase
         $getRes = $this->actingAs($this->employee, 'sanctum')->get('/api/v1/files/' . $storagePath);
         $getRes->assertStatus(403);
     }
+
+    public function test_oversized_uploaded_image_is_resized_and_compressed(): void
+    {
+        $file = UploadedFile::fake()->image('large_receipt.jpg', 3000, 2000);
+        $uploadRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/files/upload', [
+            'file' => $file,
+            'folder' => 'receipts',
+        ]);
+
+        $uploadRes->assertStatus(201);
+        $storagePath = $uploadRes->json('data.storage_path');
+        $storedBytes = Storage::disk('public')->get($storagePath);
+        $dims = getimagesizefromstring($storedBytes);
+
+        $this->assertNotFalse($dims);
+        $this->assertLessThanOrEqual(1400, $dims[0]);
+        $this->assertLessThanOrEqual(1400, $dims[1]);
+    }
 }

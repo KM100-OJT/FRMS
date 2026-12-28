@@ -63,7 +63,7 @@ export default function DailyEntryModal({
   const label = isSales ? 'Sales' : 'Income';
   const amountInvalid =
     amountInput.trim() !== '' && (isNaN(parseFloat(amountInput)) || parseFloat(amountInput) < 0);
-  const saveDisabled = isSaving || amountInput.trim() === '' || isNaN(parseFloat(amountInput));
+  const saveDisabled = isSaving || amountInput.trim() === '' || isNaN(parseFloat(amountInput)) || parseFloat(amountInput) < 0;
 
   if (!visible) return null;
 

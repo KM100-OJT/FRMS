@@ -34,7 +34,6 @@ export default React.memo(function SalesIncomeCalendarView({
   onDeleteItem,
   onViewItem,
   onVisibleItemsChange,
-  onExportExcel,
   isAdmin,
   isPetcEmployee,
   isKnoahEmployee,

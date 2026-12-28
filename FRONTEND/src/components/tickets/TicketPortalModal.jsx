@@ -471,12 +471,15 @@ export default React.memo(function TicketPortalModal({
     }
   };
 
+  const [confirmDeclineId, setConfirmDeclineId] = useState(null);
+
   const runTicketAction = async (ticketId, fn) => {
     setBusyTicketId(ticketId);
     try {
       await fn();
     } finally {
       setBusyTicketId(null);
+      setConfirmDeclineId(null);
     }
   };
 
@@ -1008,43 +1011,90 @@ export default React.memo(function TicketPortalModal({
                                 placeholderTextColor={textMuted}
                                 style={[inputStyle, { height: 34, fontSize: 12 }]}
                               />
-                              <View style={{ flexDirection: 'row', gap: 8 }}>
+                              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                                 <TouchableOpacity
                                   disabled={isBusy}
                                   onPress={() => runTicketAction(t.id, () => onApproveTicket(t.id, adminNotesMap[t.id] || '', true))}
                                   accessibilityRole="button"
                                   style={{
                                     flex: isPhone ? 1 : undefined,
+                                    flexDirection: 'row',
                                     alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: 6,
                                     paddingHorizontal: 14,
                                     paddingVertical: isPhone ? 10 : 7,
                                     borderRadius: 7,
-                                    backgroundColor: '#16a34a'
+                                    backgroundColor: '#16a34a',
+                                    opacity: isBusy ? 0.6 : 1,
                                   }}
                                 >
+                                  {isBusy ? <ActivityIndicator size="small" color="#ffffff" /> : null}
                                   <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#ffffff' }}>
-                                    Approve & Save
+                                    {isBusy ? 'Processing...' : 'Approve & Save'}
                                   </Text>
                                 </TouchableOpacity>
-                                <TouchableOpacity
-                                  disabled={isBusy}
-                                  onPress={() => runTicketAction(t.id, () => onRejectTicket(t.id, adminNotesMap[t.id] || '', true))}
-                                  accessibilityRole="button"
-                                  style={{
-                                    flex: isPhone ? 1 : undefined,
-                                    alignItems: 'center',
-                                    paddingHorizontal: 14,
-                                    paddingVertical: isPhone ? 10 : 7,
-                                    borderRadius: 7,
-                                    borderWidth: 1,
-                                    borderColor: 'rgba(220, 38, 38, 0.35)',
-                                    backgroundColor: bgCard
-                                  }}
-                                >
-                                  <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#dc2626' }}>
-                                    Decline
-                                  </Text>
-                                </TouchableOpacity>
+                                {confirmDeclineId === t.id ? (
+                                  <>
+                                    <TouchableOpacity
+                                      disabled={isBusy}
+                                      onPress={() => runTicketAction(t.id, () => onRejectTicket(t.id, adminNotesMap[t.id] || '', true))}
+                                      accessibilityRole="button"
+                                      style={{
+                                        flex: isPhone ? 1 : undefined,
+                                        alignItems: 'center',
+                                        paddingHorizontal: 14,
+                                        paddingVertical: isPhone ? 10 : 7,
+                                        borderRadius: 7,
+                                        backgroundColor: '#dc2626',
+                                        opacity: isBusy ? 0.6 : 1,
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#ffffff' }}>
+                                        Confirm Decline
+                                      </Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      disabled={isBusy}
+                                      onPress={() => setConfirmDeclineId(null)}
+                                      accessibilityRole="button"
+                                      style={{
+                                        alignItems: 'center',
+                                        paddingHorizontal: 10,
+                                        paddingVertical: isPhone ? 10 : 7,
+                                        borderRadius: 7,
+                                        borderWidth: 1,
+                                        borderColor: borderCol,
+                                        backgroundColor: bgCard,
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 12, fontWeight: '600', color: textMuted }}>
+                                        Cancel
+                                      </Text>
+                                    </TouchableOpacity>
+                                  </>
+                                ) : (
+                                  <TouchableOpacity
+                                    disabled={isBusy}
+                                    onPress={() => setConfirmDeclineId(t.id)}
+                                    accessibilityRole="button"
+                                    style={{
+                                      flex: isPhone ? 1 : undefined,
+                                      alignItems: 'center',
+                                      paddingHorizontal: 14,
+                                      paddingVertical: isPhone ? 10 : 7,
+                                      borderRadius: 7,
+                                      borderWidth: 1,
+                                      borderColor: 'rgba(220, 38, 38, 0.35)',
+                                      backgroundColor: bgCard,
+                                      opacity: isBusy ? 0.6 : 1,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#dc2626' }}>
+                                      Decline
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
                               </View>
                             </View>
                           )}

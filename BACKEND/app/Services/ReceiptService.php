@@ -235,7 +235,8 @@ class ReceiptService
                 'status',
                 'file_format',
                 'file_size',
-                'file_path',
+                DB::raw("CASE WHEN file_path LIKE 'data:%' THEN '' ELSE COALESCE(file_path, '') END AS file_path"),
+                DB::raw("CASE WHEN file_path IS NOT NULL AND file_path != '' THEN 1 ELSE 0 END AS has_file"),
                 'notes',
                 'tags',
                 'preview_data',
@@ -354,10 +355,15 @@ class ReceiptService
         $data['user_id'] = $user->id;
 
         // Wrap primary write + inventory_items mirror in a transaction to prevent dual-storage drift
-        $receipt = DB::transaction(function () use ($modelClass, $tableName, $data) {
+        $receipt = DB::transaction(function () use ($user, $modelClass, $tableName, $data) {
             if (!empty($data['id'])) {
                 $existing = $modelClass::find($data['id']);
                 if ($existing) {
+                    if ($user->isEmployee() && !empty($user->branch) && strtolower(trim($user->branch)) !== 'all') {
+                        if (strtolower(trim((string) $existing->entity)) !== strtolower(trim($user->branch))) {
+                            throw new AccessDeniedHttpException('Access denied to records outside assigned branch.');
+                        }
+                    }
                     $existing->update($data);
                     $saved = $existing;
                 } else {
@@ -421,6 +427,8 @@ class ReceiptService
             }
         }
 
+        $oldFilePath = $record->file_path;
+
         if (!empty($data['file_path'])) {
             $data['file_path'] = $this->fileStorageService->storeReceiptImage($data['file_path']);
         }
@@ -437,6 +445,10 @@ class ReceiptService
             }
         });
 
+        if (!empty($oldFilePath) && !empty($data['file_path']) && $oldFilePath !== $data['file_path']) {
+            $this->cleanupUnreferencedStorageFiles([$oldFilePath]);
+        }
+
         $this->invalidateReceiptCache();
 
         return $record->fresh();
@@ -452,6 +464,7 @@ class ReceiptService
         }
 
         $record = $this->findReceipt($user, $tableName, $id);
+        $candidatePaths = !empty($record->file_path) ? [$record->file_path] : [];
 
         $deleted = (bool) $record->delete();
 
@@ -463,6 +476,10 @@ class ReceiptService
             foreach (self::DEDICATED_TABLES as $tbl) {
                 $this->resolveModelClass($tbl)::where('id', $id)->delete();
             }
+        }
+
+        if ($deleted && !empty($candidatePaths)) {
+            $this->cleanupUnreferencedStorageFiles($candidatePaths);
         }
 
         $this->invalidateReceiptCache();
@@ -480,6 +497,10 @@ class ReceiptService
         }
 
         $modelClass = $this->resolveModelClass($tableName);
+        $candidatePaths = $modelClass::whereIn('id', $ids)
+            ->whereNotNull('file_path')
+            ->pluck('file_path')
+            ->all();
 
         $deletedCount = DB::transaction(function () use ($modelClass, $tableName, $ids) {
             $count = $modelClass::whereIn('id', $ids)->delete();
@@ -492,6 +513,10 @@ class ReceiptService
             }
             return $count;
         });
+
+        if ($deletedCount > 0 && !empty($candidatePaths)) {
+            $this->cleanupUnreferencedStorageFiles($candidatePaths);
+        }
 
         $this->invalidateReceiptCache();
 
@@ -725,5 +750,33 @@ class ReceiptService
             'table' => $tableName,
             'receipts' => $created,
         ];
+    }
+
+    /**
+     * Delete /storage/ files on disk once no receipt or inventory record references them.
+     */
+    protected function cleanupUnreferencedStorageFiles(array $paths): void
+    {
+        $unique = array_values(array_unique(array_filter($paths, static function ($p) {
+            return is_string($p) && (str_contains($p, '/storage/') || str_starts_with($p, 'storage/'));
+        })));
+
+        foreach ($unique as $rawPath) {
+            $stillUsed = InventoryItem::where('file_path', $rawPath)->exists();
+            if ($stillUsed) {
+                continue;
+            }
+            $relative = $rawPath;
+            if (str_contains($relative, '/storage/')) {
+                $relative = substr($relative, strpos($relative, '/storage/') + 9);
+            } elseif (str_starts_with($relative, 'storage/')) {
+                $relative = substr($relative, 8);
+            }
+            try {
+                $this->fileStorageService->deleteFile($relative);
+            } catch (\Throwable $ignored) {
+                // Non-fatal cleanup error
+            }
+        }
     }
 }

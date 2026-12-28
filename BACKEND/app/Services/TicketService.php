@@ -14,10 +14,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 class TicketService
 {
     protected ReceiptService $receiptService;
+    protected FileStorageService $fileStorageService;
 
-    public function __construct(ReceiptService $receiptService)
+    public function __construct(ReceiptService $receiptService, FileStorageService $fileStorageService)
     {
         $this->receiptService = $receiptService;
+        $this->fileStorageService = $fileStorageService;
     }
 
     public function normalizeBranch(?string $branch): ?string
@@ -88,7 +90,8 @@ class TicketService
             $query->where('ticket_type', strtolower(trim((string) $filters['ticket_type'])));
         }
 
-        return $query->get();
+        $limit = min(max((int) ($filters['per_page'] ?? $filters['limit'] ?? 200), 1), 500);
+        return $query->limit($limit)->get();
     }
 
     public function createTicket(User $user, array $data): Ticket
@@ -131,6 +134,10 @@ class TicketService
         $title = trim((string) ($data['title'] ?? "{$branch} {$category} ({$receiptDate})"));
         $fileName = trim((string) ($data['file_name'] ?? "{$prefix}_{$branchSlug}_{$receiptDate}_" . strtoupper(Str::random(4)) . ".ticket"));
 
+        $storedTicketFilePath = !empty($data['file_path'])
+            ? $this->fileStorageService->storeReceiptImage($data['file_path'], 'tickets')
+            : null;
+
         $payload = [
             'file_name' => $fileName,
             'title' => $title,
@@ -151,7 +158,7 @@ class TicketService
             'status' => 'Active',
             'file_format' => $data['file_format'] ?? 'TICKET',
             'file_size' => $data['file_size'] ?? '1 KB',
-            'file_path' => $data['file_path'] ?? null,
+            'file_path' => $storedTicketFilePath,
             'notes' => $data['manager_notes'] ?? $data['description'] ?? null,
             'tags' => [$category, $branch, 'Ticket-Verified'],
             'preview_data' => $data['preview_data'] ?? [
@@ -274,6 +281,15 @@ class TicketService
             }
 
             $ticket->update($updates);
+
+            $fileToDelete = $ticket->payload['file_path'] ?? null;
+            if (is_string($fileToDelete) && str_contains($fileToDelete, '/storage/')) {
+                $rel = substr($fileToDelete, strpos($fileToDelete, '/storage/') + 9);
+                try {
+                    $this->fileStorageService->deleteFile($rel);
+                } catch (\Throwable $ignored) {
+                }
+            }
 
             return $ticket->fresh(['creator:id,name,email,branch,position', 'reviewer:id,name,email']);
         });

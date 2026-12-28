@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
-import { RefreshCw, PieChart, PackageSearch, Info } from 'lucide-react';
+import { PieChart, PackageSearch, Info } from 'lucide-react';
 import { RecordedEntriesSection } from './RecordedEntriesSection';
 import ChartJsCanvas from '../charts/ChartJsCanvas';
 
@@ -1651,18 +1651,76 @@ export function AnalyticsDashboard({
   const dailyWindows = useMemo(() => buildDailyWindows(dailyPoints, 7), [dailyPoints]);
   const dailyPageKeys = useMemo(() => dailyWindows.map((w) => w.key), [dailyWindows]);
 
+  // Adjacent-month windows enable seamless Daily Trend swipes/clicks across month boundaries.
+  const prevMonthDaily = useMemo(() => {
+    const d = new Date(selectedYear, (selectedMonth - 1) - 1, 1);
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const wins = buildDailyWindows(buildMonthDailySeries(normalized, y, m), 7);
+    return { year: y, month: m, key: `${y}-${pad2(m)}`, windows: wins };
+  }, [normalized, selectedYear, selectedMonth]);
+  const nextMonthDaily = useMemo(() => {
+    const d = new Date(selectedYear, (selectedMonth - 1) + 1, 1);
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const wins = buildDailyWindows(buildMonthDailySeries(normalized, y, m), 7);
+    return { year: y, month: m, key: `${y}-${pad2(m)}`, windows: wins };
+  }, [normalized, selectedYear, selectedMonth]);
+
+  const dailyPagerPages = useMemo(() => {
+    const prevTail = prevMonthDaily.windows.length
+      ? { ...prevMonthDaily.windows[prevMonthDaily.windows.length - 1], key: `${prevMonthDaily.key}-tail`, source: 'prev' }
+      : null;
+    const nextHead = nextMonthDaily.windows.length
+      ? { ...nextMonthDaily.windows[0], key: `${nextMonthDaily.key}-head`, source: 'next' }
+      : null;
+    const current = dailyWindows.map((w) => ({ ...w, key: `${selectedMonthKey}-${w.key}`, source: 'current' }));
+    return [
+      ...(prevTail ? [prevTail] : []),
+      ...current,
+      ...(nextHead ? [nextHead] : []),
+    ];
+  }, [prevMonthDaily, nextMonthDaily, dailyWindows, selectedMonthKey]);
+
   // Strict Requirement 3: Anchor Daily Trend to Day 1 of the selected month (page 0 = Days 1–7).
   const [dailyPage, setDailyPage] = useState(0);
   const panGuardRef = useRef(0);
+  const pendingDailyLandingRef = useRef(null);
+  const pendingWeekLandingRef = useRef(null);
+  const dailyWindowsRef = useRef(dailyWindows);
+  dailyWindowsRef.current = dailyWindows;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (pendingDailyLandingRef.current === 'last') {
+      setDailyPage(Math.max(0, dailyWindowsRef.current.length - 1));
+      pendingDailyLandingRef.current = null;
+      return;
+    }
+    if (pendingDailyLandingRef.current === 'first') {
+      setDailyPage(0);
+      pendingDailyLandingRef.current = null;
+      return;
+    }
     setDailyPage(0);
   }, [selectedYear, selectedMonth]);
 
-  const dailyActiveIndex = Math.max(0, Math.min(dailyPage, Math.max(dailyPageKeys.length - 1, 0)));
+  const dailyActiveIndex = Math.max(0, Math.min(dailyPage, Math.max(dailyWindows.length - 1, 0)));
   const activeDailyWindow = dailyWindows[dailyActiveIndex];
+  const hasPrevDailyPage = prevMonthDaily.windows.length > 0;
+  const hasNextDailyPage = nextMonthDaily.windows.length > 0;
+  const dailyPagerActiveIndex = (hasPrevDailyPage ? 1 : 0) + dailyActiveIndex;
   const moveDailyPage = (delta) => {
-    setDailyPage(Math.max(0, Math.min(Math.max(dailyPageKeys.length - 1, 0), dailyActiveIndex + delta)));
+    if (delta < 0 && dailyActiveIndex <= 0) {
+      pendingDailyLandingRef.current = 'last';
+      shiftMonth(-1);
+      return;
+    }
+    if (delta > 0 && dailyActiveIndex >= dailyWindows.length - 1) {
+      pendingDailyLandingRef.current = null;
+      shiftMonth(1);
+      return;
+    }
+    setDailyPage(Math.max(0, Math.min(Math.max(dailyWindows.length - 1, 0), dailyActiveIndex + delta)));
   };
 
   const markPan = () => { panGuardRef.current = Date.now(); };
@@ -1678,8 +1736,22 @@ export function AnalyticsDashboard({
   ), [normalized, selectedYear, selectedMonth]);
 
   const weeklyBuckets = weekPages[1]?.points || [];
+  const weeklyBucketsRef = useRef(weeklyBuckets);
+  weeklyBucketsRef.current = weeklyBuckets;
   const [weekIndex, setWeekIndex] = useState(0);
-  useEffect(() => { setWeekIndex(0); }, [selectedYear, selectedMonth]);
+  useLayoutEffect(() => {
+    if (pendingWeekLandingRef.current === 'last') {
+      setWeekIndex(Math.max(0, weeklyBucketsRef.current.length - 1));
+      pendingWeekLandingRef.current = null;
+      return;
+    }
+    if (pendingWeekLandingRef.current === 'first') {
+      setWeekIndex(0);
+      pendingWeekLandingRef.current = null;
+      return;
+    }
+    setWeekIndex(0);
+  }, [selectedYear, selectedMonth]);
 
   // Three swipeable pages of 12 months (Jan–Dec) so dragging/swiping Monthly Overview pans years smoothly.
   const monthPages = useMemo(() => (
@@ -1823,7 +1895,17 @@ export function AnalyticsDashboard({
   };
 
   const moveWeek = (delta) => {
+    if (delta < 0 && weekIndex <= 0) {
+      pendingWeekLandingRef.current = 'last';
+      shiftMonth(-1);
+      return;
+    }
     const last = Math.max(weeklyBuckets.length - 1, 0);
+    if (delta > 0 && weekIndex >= last) {
+      pendingWeekLandingRef.current = null;
+      shiftMonth(1);
+      return;
+    }
     const next = Math.max(0, Math.min(last, weekIndex + delta));
     if (next === weekIndex) return;
     setWeekIndex(next);
@@ -1934,18 +2016,6 @@ export function AnalyticsDashboard({
               <Text style={{ fontSize: 14, color: theme.muted, fontWeight: '700', lineHeight: 16 }}>›</Text>
             </TouchableOpacity>
           </View>
-
-          {onRefresh ? (
-            <TouchableOpacity
-              onPress={onRefresh}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, height: 34, borderRadius: 9, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.cardBg }}
-              accessibilityRole="button"
-              accessibilityLabel="Refresh analytics"
-            >
-              <RefreshCw size={13} color={theme.muted} />
-              <Text style={{ fontSize: 11, fontWeight: '700', color: theme.muted }}>{isSyncing ? 'Syncing…' : 'Refresh'}</Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
       </View>
 
@@ -1972,8 +2042,7 @@ export function AnalyticsDashboard({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <TouchableOpacity
                 onPress={() => moveDailyPage(-1)}
-                disabled={dailyActiveIndex <= 0}
-                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center', opacity: dailyActiveIndex <= 0 ? 0.4 : 1 }}
+                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityRole="button"
                 accessibilityLabel="Previous days"
               >
@@ -1981,8 +2050,7 @@ export function AnalyticsDashboard({
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => moveDailyPage(1)}
-                disabled={dailyActiveIndex >= dailyPageKeys.length - 1}
-                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center', opacity: dailyActiveIndex >= dailyPageKeys.length - 1 ? 0.4 : 1 }}
+                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityRole="button"
                 accessibilityLabel="Next days"
               >
@@ -1994,13 +2062,28 @@ export function AnalyticsDashboard({
           style={{ flex: isMobile ? undefined : 1, minWidth: isMobile ? 0 : 300 }}
         >
           <SwipePager
-            pageKeys={dailyPageKeys}
-            activeKey={dailyPageKeys[dailyActiveIndex] || 'd0'}
-            onChangePage={(page) => setDailyPage(page)}
+            pageKeys={dailyPagerPages.map((page) => page.key)}
+            activeKey={dailyPagerPages[dailyPagerActiveIndex]?.key || dailyPagerPages[0]?.key || 'd0'}
+            onChangePage={(page) => {
+              const selected = dailyPagerPages[page];
+              if (!selected) return;
+              if (selected.source === 'prev') {
+                pendingDailyLandingRef.current = 'last';
+                shiftMonth(-1);
+                return;
+              }
+              if (selected.source === 'next') {
+                pendingDailyLandingRef.current = null;
+                shiftMonth(1);
+                return;
+              }
+              const currentIndex = Math.max(0, page - (hasPrevDailyPage ? 1 : 0));
+              setDailyPage(currentIndex);
+            }}
             onPanEnd={markPan}
             renderPage={(index) => (
               <SmoothAreaChart
-                points={dailyWindows[index]?.points || []}
+                points={dailyPagerPages[index]?.points || []}
                 theme={theme}
                 accent={accent}
                 onSelect={onSelectDay}
@@ -2018,8 +2101,7 @@ export function AnalyticsDashboard({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <TouchableOpacity
                 onPress={() => moveWeek(-1)}
-                disabled={weekIndex <= 0}
-                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center', opacity: weekIndex <= 0 ? 0.4 : 1 }}
+                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityRole="button"
                 accessibilityLabel="Previous week"
               >
@@ -2027,8 +2109,7 @@ export function AnalyticsDashboard({
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => moveWeek(1)}
-                disabled={weekIndex >= weeklyBuckets.length - 1}
-                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center', opacity: weekIndex >= weeklyBuckets.length - 1 ? 0.4 : 1 }}
+                style={{ width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityRole="button"
                 accessibilityLabel="Next week"
               >
@@ -2042,7 +2123,18 @@ export function AnalyticsDashboard({
           <SwipePager
             pageKeys={weekPages.map((page) => page.key)}
             activeKey={weekPages[1].key}
-            onChangePage={(page) => shiftMonth(page - 1)}
+            onChangePage={(page) => {
+              if (page === 0) {
+                pendingWeekLandingRef.current = 'last';
+                shiftMonth(-1);
+                return;
+              }
+              if (page === 2) {
+                pendingWeekLandingRef.current = null;
+                shiftMonth(1);
+                return;
+              }
+            }}
             onPanEnd={markPan}
             renderPage={(index) => (
               <BarChart

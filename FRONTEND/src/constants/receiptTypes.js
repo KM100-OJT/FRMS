@@ -7,7 +7,7 @@ export const RECEIPT_TYPES = [
     description: 'Vehicle emission testing fee receipt & inspection certificate',
     category: 'Sales',
     categoryId: 'sales',
-    subCategory: 'Sales 2026 (PETC)',
+    subCategory: 'Sales (PETC)',
     entity: 'PETC',
     prefix: 'SALES'
   },
@@ -18,7 +18,7 @@ export const RECEIPT_TYPES = [
     description: 'Red Goose branch sales and customer invoices',
     category: 'Sales',
     categoryId: 'sales',
-    subCategory: 'Red Goose Sales 2026',
+    subCategory: 'Red Goose Sales',
     entity: 'Red Goose',
     prefix: 'SALES-RG'
   },
@@ -29,7 +29,7 @@ export const RECEIPT_TYPES = [
     description: 'Knoah Mari branch sales and customer invoices',
     category: 'Sales',
     categoryId: 'sales',
-    subCategory: 'Knoah Mari Sales 2026',
+    subCategory: 'Knoah Mari Sales',
     entity: 'Knoah Mari',
     prefix: 'SALES-KM'
   },
@@ -40,7 +40,7 @@ export const RECEIPT_TYPES = [
     description: 'STC branch sales and customer invoices',
     category: 'Sales',
     categoryId: 'sales',
-    subCategory: 'STC Sales 2026',
+    subCategory: 'STC Sales',
     entity: 'STC',
     prefix: 'SALES-STC'
   },
@@ -51,7 +51,7 @@ export const RECEIPT_TYPES = [
     description: 'PETC daily collections, revenue vouchers & operational income',
     category: 'Income',
     categoryId: 'income',
-    subCategory: 'Income 2026 (PETC)',
+    subCategory: 'Income (PETC)',
     entity: 'PETC',
     prefix: 'INC'
   },
@@ -62,7 +62,7 @@ export const RECEIPT_TYPES = [
     description: 'Red Goose branch daily collections and operational income',
     category: 'Income',
     categoryId: 'income',
-    subCategory: 'Red Goose Income 2026',
+    subCategory: 'Red Goose Income',
     entity: 'Red Goose',
     prefix: 'INC-RG'
   },
@@ -73,7 +73,7 @@ export const RECEIPT_TYPES = [
     description: 'Knoah Mari branch daily collections & revenue vouchers',
     category: 'Income',
     categoryId: 'income',
-    subCategory: 'Knoah Mari Income 2026',
+    subCategory: 'Knoah Mari Income',
     entity: 'Knoah Mari',
     prefix: 'INC-KM'
   },
@@ -84,7 +84,7 @@ export const RECEIPT_TYPES = [
     description: 'STC branch daily collections & revenue vouchers',
     category: 'Income',
     categoryId: 'income',
-    subCategory: 'STC Income 2026',
+    subCategory: 'STC Income',
     entity: 'STC',
     prefix: 'INC-STC'
   },
@@ -139,7 +139,7 @@ export const RECEIPT_TYPES = [
     description: 'PETC calibration, utilities, rent, and operational disbursements',
     category: 'Expenses',
     categoryId: 'expenses',
-    subCategory: 'Expenses 2026 (PETC)',
+    subCategory: 'Expenses (PETC)',
     entity: 'PETC',
     prefix: 'EXP-PETC'
   },
@@ -150,7 +150,7 @@ export const RECEIPT_TYPES = [
     description: 'Red Goose branch operational expenses and invoices',
     category: 'Expenses',
     categoryId: 'expenses',
-    subCategory: 'Red Goose Expenses 2026',
+    subCategory: 'Red Goose Expenses',
     entity: 'Red Goose',
     prefix: 'EXP-RG'
   },
@@ -161,7 +161,7 @@ export const RECEIPT_TYPES = [
     description: 'Knoah Mari testing supplies, rent, and utility disbursements',
     category: 'Expenses',
     categoryId: 'expenses',
-    subCategory: 'Knoah Mari Expenses 2026',
+    subCategory: 'Knoah Mari Expenses',
     entity: 'Knoah Mari',
     prefix: 'EXP-KM'
   },
@@ -172,7 +172,7 @@ export const RECEIPT_TYPES = [
     description: 'STC branch operational expenses, utilities, and disbursements',
     category: 'Expenses',
     categoryId: 'expenses',
-    subCategory: 'STC Expenses 2026',
+    subCategory: 'STC Expenses',
     entity: 'STC',
     prefix: 'EXP-STC'
   },

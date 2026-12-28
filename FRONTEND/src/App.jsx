@@ -102,6 +102,13 @@ import { runOcrOnImage } from './services/ocrService';
 import { seedReceiptImageCache, prefetchReceiptImages } from './services/imageService';
 import { loadCachedItems, saveCachedItems, getCacheSyncTime, clearCachedItems, loadUserCachedItems, saveUserCachedItems } from './services/cacheService';
 
+function getLocalYMD(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export default function App() {
   const { width, height } = useWindowDimensions();
 
@@ -319,7 +326,7 @@ export default function App() {
   // Consumables Form State (PETC, Knoah Mari, Red Goose - matching 9 reference columns)
   const [consumableEntity, setConsumableEntity] = useState('Knoah Mari');
   const [consumableItemNo, setConsumableItemNo] = useState('');
-  const [consumableDate, setConsumableDate] = useState(new Date().toISOString().split('T')[0]);
+  const [consumableDate, setConsumableDate] = useState(getLocalYMD());
   const [consumableName, setConsumableName] = useState('');
   const [consumableSupplier, setConsumableSupplier] = useState('');
   const [consumableOrSiNo, setConsumableOrSiNo] = useState('');
@@ -504,19 +511,19 @@ export default function App() {
     const companyDefaults = {
       petc: {
         node: 'est-petc',
-        nav: { type: 'sales', year: null, month: null, subCategory: 'sales-2026-petc', label: 'PETC > Sales 2026' }
+        nav: { type: 'sales', year: null, month: null, subCategory: 'sales-2026-petc', label: 'PETC > Sales' }
       },
       knoahMari: {
         node: 'est-knoah',
-        nav: { type: 'sales', year: null, month: null, subCategory: 'knoah-mari-sales-2026', label: 'Knoah Mari > Sales 2026' }
+        nav: { type: 'sales', year: null, month: null, subCategory: 'knoah-mari-sales-2026', label: 'Knoah Mari > Sales' }
       },
       redGoose: {
         node: 'est-redgoose',
-        nav: { type: 'sales', year: null, month: null, subCategory: 'red-goose-sales-2026', label: 'Red Goose > Sales 2026' }
+        nav: { type: 'sales', year: null, month: null, subCategory: 'red-goose-sales-2026', label: 'Red Goose > Sales' }
       },
       stc: {
         node: 'est-stc',
-        nav: { type: 'sales', year: null, month: null, subCategory: 'stc-sales-2026', label: 'STC > Sales 2026' }
+        nav: { type: 'sales', year: null, month: null, subCategory: 'stc-sales-2026', label: 'STC > Sales' }
       }
     };
 
@@ -680,7 +687,7 @@ export default function App() {
         isAdmin: isAdminAccount,
         department: department,
         assignedBranch: branch,
-        createdAt: new Date().toISOString().split('T')[0],
+        createdAt: getLocalYMD(),
         status: 'Active'
       };
 
@@ -905,7 +912,6 @@ export default function App() {
           setCacheSyncLabel('Just now');
           lastSyncAtRef.current = Date.now();
           setLastSyncedAt(Date.now());
-          prefetchReceiptImages(mergedItems, 12);
         }
       }
     } catch (err) {
@@ -1085,62 +1091,92 @@ export default function App() {
     return 0;
   }, [tickets, isAdmin, isManager]);
 
+  const mutationLockRef = useRef(new Set());
+  const [isExporting, setIsExporting] = useState(false);
+
   const handleCreateTicket = async (payload) => {
-    const res = await backend.createTicket(payload);
-    if (res.error) {
-      showNotice(res.error?.data?.message || res.error?.message || 'Failed to submit ticket.', 'error');
-      return false;
+    if (mutationLockRef.current.has('ticket:create')) return false;
+    mutationLockRef.current.add('ticket:create');
+    try {
+      const res = await backend.createTicket(payload);
+      if (res.error) {
+        showNotice(res.error?.data?.message || res.error?.message || 'Failed to submit ticket.', 'error');
+        return false;
+      }
+      if (res.data) {
+        setTickets(prev => [res.data, ...prev]);
+      }
+      showNotice('Ticket submitted for Admin approval! Data is not stored until approved.');
+      return true;
+    } finally {
+      mutationLockRef.current.delete('ticket:create');
     }
-    if (res.data) {
-      setTickets(prev => [res.data, ...prev]);
-    }
-    showNotice('Ticket submitted for Admin approval! Data is not stored until approved.');
-    return true;
   };
 
   const handleApproveTicket = async (ticketId, adminNotes, closeTicket) => {
-    const res = await backend.approveTicket(ticketId, {
-      admin_notes: adminNotes || null,
-      close_ticket: Boolean(closeTicket)
-    });
-    if (res.error) {
-      showNotice(res.error?.data?.message || res.error?.message || 'Failed to approve ticket.', 'error');
-      return;
+    const key = `ticket:${ticketId}`;
+    if (mutationLockRef.current.has(key)) return;
+    mutationLockRef.current.add(key);
+    try {
+      const res = await backend.approveTicket(ticketId, {
+        admin_notes: adminNotes || null,
+        close_ticket: Boolean(closeTicket)
+      });
+      if (res.error) {
+        showNotice(res.error?.data?.message || res.error?.message || 'Failed to approve ticket.', 'error');
+        return;
+      }
+      if (res.data) {
+        setTickets(prev => prev.map(t => (t.id === ticketId ? res.data : t)));
+      }
+      showNotice(closeTicket ? 'Ticket approved, data stored, and confirmation sent!' : 'Ticket approved and data stored in database!');
+      fetchData(true);
+    } finally {
+      mutationLockRef.current.delete(key);
     }
-    if (res.data) {
-      setTickets(prev => prev.map(t => (t.id === ticketId ? res.data : t)));
-    }
-    showNotice(closeTicket ? 'Ticket approved, data stored, and confirmation sent!' : 'Ticket approved and data stored in database!');
-    fetchData(true);
   };
 
   const handleRejectTicket = async (ticketId, adminNotes, closeTicket) => {
-    const res = await backend.rejectTicket(ticketId, {
-      admin_notes: adminNotes || null,
-      close_ticket: Boolean(closeTicket)
-    });
-    if (res.error) {
-      showNotice(res.error?.data?.message || res.error?.message || 'Failed to decline ticket.', 'error');
-      return;
+    const key = `ticket:${ticketId}`;
+    if (mutationLockRef.current.has(key)) return;
+    mutationLockRef.current.add(key);
+    try {
+      const res = await backend.rejectTicket(ticketId, {
+        admin_notes: adminNotes || null,
+        close_ticket: Boolean(closeTicket)
+      });
+      if (res.error) {
+        showNotice(res.error?.data?.message || res.error?.message || 'Failed to decline ticket.', 'error');
+        return;
+      }
+      if (res.data) {
+        setTickets(prev => prev.map(t => (t.id === ticketId ? res.data : t)));
+      }
+      showNotice('Ticket declined. No data was stored.');
+    } finally {
+      mutationLockRef.current.delete(key);
     }
-    if (res.data) {
-      setTickets(prev => prev.map(t => (t.id === ticketId ? res.data : t)));
-    }
-    showNotice('Ticket declined. No data was stored.');
   };
 
   const handleCloseTicket = async (ticketId, confirmationMessage) => {
-    const res = await backend.closeTicket(ticketId, {
-      confirmation_message: confirmationMessage || null
-    });
-    if (res.error) {
-      showNotice(res.error?.data?.message || res.error?.message || 'Failed to close ticket.', 'error');
-      return;
+    const key = `ticket:${ticketId}`;
+    if (mutationLockRef.current.has(key)) return;
+    mutationLockRef.current.add(key);
+    try {
+      const res = await backend.closeTicket(ticketId, {
+        confirmation_message: confirmationMessage || null
+      });
+      if (res.error) {
+        showNotice(res.error?.data?.message || res.error?.message || 'Failed to close ticket.', 'error');
+        return;
+      }
+      if (res.data) {
+        setTickets(prev => prev.map(t => (t.id === ticketId ? res.data : t)));
+      }
+      showNotice('Ticket closed and confirmation sent to the manager.');
+    } finally {
+      mutationLockRef.current.delete(key);
     }
-    if (res.data) {
-      setTickets(prev => prev.map(t => (t.id === ticketId ? res.data : t)));
-    }
-    showNotice('Ticket closed and confirmation sent to the manager.');
   };
 
   const handleAcknowledgeTicket = async (ticketId) => {
@@ -1202,7 +1238,7 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || !isSalesOrIncomeView) return undefined;
 
-    const LIVE_REFRESH_MS = 20000;
+    const LIVE_REFRESH_MS = 60000;
     const liveInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       fetchData(true);
@@ -1589,16 +1625,24 @@ export default function App() {
 
   // Export any selected folder's records into a clean, executive formal Excel (.xlsx) file (lazy-loads xlsx bundle on demand)
   const exportFolderToExcel = async (targetNav) => {
-    const nav = targetNav || activeNav;
-    const isCurrentView = !targetNav || targetNav === activeNav;
-    const viewSnap = isCurrentView ? activeExportViewRef.current : null;
-    const baseLabel = nav.label || 'Inventory Folder';
-    const folderLabel = viewSnap?.periodLabel ? `${baseLabel} - ${viewSnap.periodLabel}` : baseLabel;
-    const folderItems = viewSnap && Array.isArray(viewSnap.items)
-      ? viewSnap.items
-      : (isCurrentView ? filteredItems : getItemsForFolder(nav));
-    const { exportRecordsToExcel } = await import('./services/excelService');
-    exportRecordsToExcel({ folderLabel, folderItems, showNotice, brand });
+    if (mutationLockRef.current.has('export')) return;
+    mutationLockRef.current.add('export');
+    setIsExporting(true);
+    try {
+      const nav = targetNav || activeNav;
+      const isCurrentView = !targetNav || targetNav === activeNav;
+      const viewSnap = isCurrentView ? activeExportViewRef.current : null;
+      const baseLabel = nav.label || 'Inventory Folder';
+      const folderLabel = viewSnap?.periodLabel ? `${baseLabel} - ${viewSnap.periodLabel}` : baseLabel;
+      const folderItems = viewSnap && Array.isArray(viewSnap.items)
+        ? viewSnap.items
+        : (isCurrentView ? filteredItems : getItemsForFolder(nav));
+      const { exportRecordsToExcel } = await import('./services/excelService');
+      exportRecordsToExcel({ folderLabel, folderItems, showNotice, brand });
+    } finally {
+      mutationLockRef.current.delete('export');
+      setIsExporting(false);
+    }
   };
 
   // Open & Close Add Document Modal
@@ -1626,7 +1670,7 @@ export default function App() {
       setEditingConsumableId(itemToEdit.id);
       setConsumableEntity(itemToEdit.entity || 'PETC');
       setConsumableItemNo(itemToEdit.itemNo || preview.itemNo || '');
-      setConsumableDate(itemToEdit.receiptDate || preview.date || new Date().toISOString().split('T')[0]);
+      setConsumableDate(itemToEdit.receiptDate || preview.date || getLocalYMD());
       setConsumableName(itemToEdit.title || preview.particulars || itemToEdit.fileName?.replace(/\.item$/i, '') || '');
       setConsumableSupplier(itemToEdit.supplier || preview.supplier || (itemToEdit.establishment !== itemToEdit.entity ? itemToEdit.establishment : '') || '');
       setConsumableOrSiNo(itemToEdit.orSiNo || preview.orSiNo || preview.or_si_no || '');
@@ -1670,7 +1714,7 @@ export default function App() {
       if (cnsMatch) setSelectedReceiptType(cnsMatch);
       setConsumableEntity(targetEntity);
       setConsumableItemNo(String(entityConsumables.length + 1));
-      setConsumableDate(new Date().toISOString().split('T')[0]);
+      setConsumableDate(getLocalYMD());
       setConsumableName('');
       setConsumableSupplier('');
       setConsumableOrSiNo('');
@@ -1787,10 +1831,12 @@ export default function App() {
 
   // --- Consumables Handler (PETC, Knoah Mari & Red Goose) ---
   const handleSaveStoreConsumable = async () => {
+    if (mutationLockRef.current.has('consumable:save')) return;
     if (!consumableName || !consumableName.trim()) {
       showNotice('Please enter particulars / item name for the consumable.');
       return;
     }
+    mutationLockRef.current.add('consumable:save');
     setIsSavingConsumable(true);
     try {
       const isEditing = Boolean(editingConsumableId);
@@ -1798,8 +1844,9 @@ export default function App() {
       const itemName = consumableName.trim();
       const numQty = parseFloat(consumableQty) || 1;
       const numUnitCost = parseFloat(consumableUnitCost) || 0;
-      const numAmount = parseFloat(consumableAmount) || (numQty * numUnitCost) || 0;
-      const recordDate = consumableDate || new Date().toISOString().split('T')[0];
+      const computedTotal = Math.round(numQty * numUnitCost * 100) / 100;
+      const numAmount = parseFloat(consumableAmount) || computedTotal || 0;
+      const recordDate = consumableDate || getLocalYMD();
       const recordEntity = consumableEntity || (isPetcOfficeSupplies ? 'PETC' : isRedGooseEmployee ? 'Red Goose' : isStcEmployee ? 'STC' : 'Knoah Mari');
       const subCategoryName = recordEntity === 'PETC' ? 'Office supplies' : 'Store Consumables';
       const subId = recordEntity === 'PETC'
@@ -1908,6 +1955,8 @@ export default function App() {
       showNotice(`Error saving consumable: ${err.message || 'Server error'}`, 'error');
       setIsSavingConsumable(false);
       setEditingConsumableId(null);
+    } finally {
+      mutationLockRef.current.delete('consumable:save');
     }
   };
 
@@ -1917,7 +1966,7 @@ export default function App() {
       const isSales = mode === 'sales';
       const isEditing = Boolean(id);
       const recordId = id || `${isSales ? 'SLS' : 'INC'}-${Date.now()}`;
-      const recordDate = date || new Date().toISOString().split('T')[0];
+      const recordDate = date || getLocalYMD();
       const year = recordDate.split('-')[0] || String(new Date().getFullYear());
       const monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
       const monthIdx = (parseInt(recordDate.split('-')[1], 10) || 1) - 1;
@@ -1929,30 +1978,30 @@ export default function App() {
       let subCategoryId = '';
       if (isSales) {
         if (entLower.includes('red')) {
-          subCategory = 'Red Goose Sales 2026';
+          subCategory = 'Red Goose Sales';
           subCategoryId = 'red-goose-sales-2026';
         } else if (entLower.includes('knoah')) {
-          subCategory = 'Knoah Mari Sales 2026';
+          subCategory = 'Knoah Mari Sales';
           subCategoryId = 'knoah-mari-sales-2026';
         } else if (entLower.includes('stc')) {
-          subCategory = 'STC Sales 2026';
+          subCategory = 'STC Sales';
           subCategoryId = 'stc-sales-2026';
         } else {
-          subCategory = 'Sales 2026 (PETC)';
+          subCategory = 'Sales (PETC)';
           subCategoryId = 'sales-2026-petc';
         }
       } else {
         if (entLower.includes('red')) {
-          subCategory = 'Red Goose Income 2026';
+          subCategory = 'Red Goose Income';
           subCategoryId = 'red-goose-income-2026';
         } else if (entLower.includes('knoah')) {
-          subCategory = 'Knoah Mari Income 2026';
+          subCategory = 'Knoah Mari Income';
           subCategoryId = 'knoah-mari-income-2026';
         } else if (entLower.includes('stc')) {
-          subCategory = 'STC Income 2026';
+          subCategory = 'STC Income';
           subCategoryId = 'stc-income-2026';
         } else {
-          subCategory = 'Income 2026 (PETC)';
+          subCategory = 'Income (PETC)';
           subCategoryId = 'income-2026-petc';
         }
       }
@@ -2086,13 +2135,6 @@ export default function App() {
     setIsUploading(true);
 
     try {
-      // 1. Upload to backend storage if applicable
-      try {
-        await backend.uploadFile(insertedFile, 'documents');
-      } catch (e) {
-        // file upload optional if base64 preview preserved
-      }
-
       // Target category based on active sidebar selection
       let targetCategory = 'PETC Sales';
       let targetCategoryId = 'petc-sales';
@@ -2110,17 +2152,17 @@ export default function App() {
       } else if (activeNav.type === 'sales' || activeNav.type === 'petc-sales') {
         targetCategory = 'Sales';
         targetCategoryId = 'sales';
-        targetSubCategory = activeNav.subCategory || 'Sales 2026 (PETC)';
+        targetSubCategory = activeNav.subCategory || 'Sales (PETC)';
         targetEntity = activeNav.subCategory?.toLowerCase().includes('red') ? 'Red Goose' : activeNav.subCategory?.toLowerCase().includes('knoah') ? 'Knoah Mari' : activeNav.subCategory?.toLowerCase().includes('stc') ? 'STC' : 'PETC';
       } else if (activeNav.type === 'income' || activeNav.type === 'petc-income') {
         targetCategory = 'Income';
         targetCategoryId = 'income';
-        targetSubCategory = activeNav.subCategory || 'Income 2026 (PETC)';
+        targetSubCategory = activeNav.subCategory || 'Income (PETC)';
         targetEntity = activeNav.subCategory?.toLowerCase().includes('red') ? 'Red Goose' : activeNav.subCategory?.toLowerCase().includes('knoah') ? 'Knoah Mari' : activeNav.subCategory?.toLowerCase().includes('stc') ? 'STC' : 'PETC';
       } else if (activeNav.type === 'expenses') {
         targetCategory = 'Expenses';
         targetCategoryId = 'expenses';
-        targetSubCategory = activeNav.subCategory || 'Expenses 2026 (PETC)';
+        targetSubCategory = activeNav.subCategory || 'Expenses (PETC)';
         targetEntity = activeNav.subCategory?.includes('Red Goose') ? 'Red Goose' : activeNav.subCategory?.includes('Knoah Mari') ? 'Knoah Mari' : (activeNav.subCategory?.toLowerCase().includes('stc') ? 'STC' : 'PETC');
       } else if (activeNav.type === 'consumables') {
         const sub = (activeNav.subCategory || '').toLowerCase();
@@ -2145,14 +2187,12 @@ export default function App() {
 
       let uploadedFilePath = null;
       if (isLaravelDriver() && insertedFile instanceof File) {
-        try {
-          const uploadRes = await backend.uploadFile(insertedFile, 'documents');
-          if (uploadRes?.data?.file_path) {
-            uploadedFilePath = uploadRes.data.file_path;
-          }
-        } catch (upErr) {
-          console.warn('[Storage] File upload note:', upErr);
+        const uploadRes = await backend.uploadFile(insertedFile, 'documents');
+        if (uploadRes?.error || !uploadRes?.data?.file_path) {
+          showNotice(uploadRes?.error?.message || 'File upload failed. Please check file type (JPG, PNG, WEBP, PDF) and size (max 20 MB).', 'error');
+          return;
         }
+        uploadedFilePath = uploadRes.data.file_path;
       }
 
       const newItemPayload = {
@@ -2184,7 +2224,7 @@ export default function App() {
           ticket_type: tType,
           title: newItemPayload.title,
           establishment: targetEntity,
-          receipt_date: new Date().toISOString().split('T')[0],
+          receipt_date: getLocalYMD(),
           amount: 0,
           description: newItemPayload.notes,
           file_name: insertedFile.name,
@@ -2365,7 +2405,7 @@ export default function App() {
       // Valid receipt detected! Clear any validation error and proceed to review
       setOcrValidationError('');
       setOcrEstablishment(parsedEst || (selectedReceiptType?.entity ? `${selectedReceiptType.entity} Testing Center` : ''));
-      setOcrReceiptDate(parsed?.receiptDate || new Date().toISOString().split('T')[0]);
+      setOcrReceiptDate(parsed?.receiptDate || getLocalYMD());
 
       // Default description MUST match the user's selected receipt classification!
       let defaultDesc = selectedReceiptType?.name || 'Official Receipt';
@@ -2448,10 +2488,12 @@ export default function App() {
       return;
     }
 
+    if (mutationLockRef.current.has('scan:save')) return;
+    mutationLockRef.current.add('scan:save');
     setIsSavingScan(true);
     try {
       const establishment = (ocrEstablishment || (selectedReceiptType.entity ? `${selectedReceiptType.entity} Center` : 'Official Store')).trim();
-      const receiptDate = (ocrReceiptDate || new Date().toISOString().split('T')[0]).trim();
+      const receiptDate = (ocrReceiptDate || getLocalYMD()).trim();
 
       let fallbackDesc = selectedReceiptType.name || 'Official Receipt';
       if (selectedReceiptType.id === 'petc-sales') fallbackDesc = 'Vehicle Emission Testing Sales';
@@ -2479,7 +2521,7 @@ export default function App() {
         receiptTitle = `${establishment} - ${description}`;
       }
 
-      const scanDateToday = new Date().toISOString().split('T')[0];
+      const scanDateToday = getLocalYMD();
       const monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
       const currentMonthName = monthNames[new Date().getMonth()];
 
@@ -2788,6 +2830,8 @@ export default function App() {
       console.error('Error saving scanned receipt:', err);
       showNotice('Failed to save scanned receipt: ' + (err.message || err), 'error');
       setIsSavingScan(false);
+    } finally {
+      mutationLockRef.current.delete('scan:save');
     }
   };
 
@@ -2980,6 +3024,8 @@ export default function App() {
         setRenameNewName('');
       } else if (viewItem) {
         setViewItem(null);
+      } else if (showImportModal) {
+        setShowImportModal(false);
       } else if (showAddModal) {
         closeAddModal();
       } else if (showEmployeeModal) {
@@ -2988,7 +3034,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmDeleteTarget, isDeleting, renameItem, isRenaming, viewItem, showAddModal, showEmployeeModal]);
+  }, [confirmDeleteTarget, isDeleting, renameItem, isRenaming, viewItem, showImportModal, showAddModal, showEmployeeModal]);
 
   // ----------------------------------------------------
   // LOGIN / CREATE ADMIN ACCOUNT VIEW (If not logged in)
@@ -3253,6 +3299,40 @@ export default function App() {
               </View>
             )}
 
+            {!backendUnreachable && cacheSyncLabel === 'Offline' && (
+              <View style={{
+                marginHorizontal: isMobile ? 12 : 20,
+                marginTop: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: '#fcd34d',
+                backgroundColor: '#fffbeb',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <AlertTriangle size={14} color="#b45309" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400e' }}>
+                    Offline — cannot load live records. Displayed totals may be incomplete.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={handleRetryConnection}
+                  disabled={backendCheck.state === 'checking'}
+                  style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: '#b45309' }}
+                  accessibilityRole="button"
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#ffffff' }}>
+                    {backendCheck.state === 'checking' ? 'Checking…' : 'Reconnect'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* 4. CLEAN SEARCH & FILTER ACTION BAR */}
             <View style={[styles.controlBar, isMobile && styles.controlBarMobile, isLight && styles.controlBarLight]}>
               <View style={[styles.controlBarLeft, isMobile && { width: '100%', justifyContent: 'space-between', gap: 8 }]}>
@@ -3314,7 +3394,7 @@ export default function App() {
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: isMobile ? 'space-between' : 'flex-end', width: isMobile ? '100%' : 'auto', flexWrap: 'wrap' }}>
                   {/* Admin-only Import Button (Historical Sales & Expenses) */}
-                  {isAdmin && activeNav && (
+                  {isAdmin && isSalesOrIncomeView && (
                     <TouchableOpacity
                       style={[styles.exportExcelBtn, isLight && styles.exportExcelBtnLight, { borderColor: isLight ? '#cbd5e1' : '#334155', backgroundColor: isLight ? '#f8fafc' : '#1e293b' }]}
                       onPress={() => setShowImportModal(true)}
@@ -3331,7 +3411,8 @@ export default function App() {
                   {/* Export Excel Button - available on every folder */}
                   {activeNav && (
                     <TouchableOpacity
-                      style={[styles.exportExcelBtn, isLight && styles.exportExcelBtnLight]}
+                      style={[styles.exportExcelBtn, isLight && styles.exportExcelBtnLight, isExporting && { opacity: 0.6 }]}
+                      disabled={isExporting}
                       onPress={() => exportFolderToExcel(activeNav)}
                       title={(() => {
                         const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -3413,7 +3494,6 @@ export default function App() {
                   onDeleteItem={handleDeleteItem}
                   onViewItem={(item) => setViewItem(item)}
                   onVisibleItemsChange={handleVisibleExportChange}
-                  onExportExcel={() => exportFolderToExcel(activeNav)}
                   isAdmin={isAdmin}
                   isPetcEmployee={isPetcEmployee}
                   isKnoahEmployee={isKnoahEmployee}
@@ -3488,7 +3568,6 @@ export default function App() {
                   onDeleteItem={handleDeleteItem}
                   onVisibleItemsChange={handleVisibleExportChange}
                   onAddConsumable={() => openAddModal()}
-                  onExportExcel={() => exportFolderToExcel(activeNav)}
                   isAdmin={isAdmin}
                   isLight={isLight}
                   isMobile={isMobile}
