@@ -3312,9 +3312,10 @@ export default function App() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                flexWrap: 'wrap',
                 gap: 8,
               }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 200 }}>
                   <AlertTriangle size={14} color="#b45309" />
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400e' }}>
                     Offline — cannot load live records. Displayed totals may be incomplete.
@@ -3392,7 +3393,7 @@ export default function App() {
                   </View>
                 )}
 
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: isMobile ? 'space-between' : 'flex-end', width: isMobile ? '100%' : 'auto', flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'flex-end', width: isMobile ? '100%' : 'auto', flexWrap: 'wrap' }}>
                   {/* Admin-only Import Button (Historical Sales & Expenses) */}
                   {isAdmin && isSalesOrIncomeView && (
                     <TouchableOpacity

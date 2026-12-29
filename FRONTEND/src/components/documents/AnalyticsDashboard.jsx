@@ -450,7 +450,7 @@ function ChartCard({ title, infoTooltip, subtitle, right, children, theme, style
       ...(style || {})
     }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', position: 'relative', zIndex: 20 }}>
-        <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Text style={{ fontSize: 14, fontWeight: '800', color: theme.pageText, letterSpacing: 0.1 }}>{title}</Text>
             {infoTooltip ? (
@@ -1991,9 +1991,9 @@ export function AnalyticsDashboard({
           ) : null}
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', width: isPhone ? '100%' : 'auto' }}>
           {/* Shared Month / Year Navigator (< Month Year >) syncing every chart & table */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, padding: 3, borderRadius: 9, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.cardBg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: isPhone ? 'space-between' : 'center', gap: 4, padding: 3, borderRadius: 9, borderWidth: 1, borderColor: theme.cardBorder, backgroundColor: theme.cardBg, width: isPhone ? '100%' : 'auto' }}>
             <TouchableOpacity
               onPress={() => shiftMonth(-1)}
               style={{ width: 26, height: 26, borderRadius: 6, backgroundColor: theme.softBgAlt, alignItems: 'center', justifyContent: 'center' }}

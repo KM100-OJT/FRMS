@@ -203,17 +203,19 @@ export default function ImportRecordsModal({
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',
-              paddingHorizontal: 20,
-              paddingVertical: 15,
+              gap: 10,
+              paddingHorizontal: isMobile ? 14 : 20,
+              paddingVertical: isMobile ? 12 : 15,
               borderBottomWidth: 1,
               borderBottomColor: borderCol,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View
                 style={{
                   width: 34,
                   height: 34,
+                  flexShrink: 0,
                   borderRadius: RADIUS.sm,
                   backgroundColor: hasChosenType ? accentSoft : subtleBg,
                   alignItems: 'center',
@@ -222,8 +224,8 @@ export default function ImportRecordsModal({
               >
                 <FileSpreadsheet size={17} color={hasChosenType ? accentColor : primaryHex} />
               </View>
-              <View>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: textCol }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: textCol }}>
                   Import Existing Records
                 </Text>
                 <Text style={{ fontSize: 11.5, color: mutedCol }}>
@@ -236,6 +238,7 @@ export default function ImportRecordsModal({
               style={{
                 width: 30,
                 height: 30,
+                flexShrink: 0,
                 borderRadius: 999,
                 backgroundColor: subtleBg,
                 alignItems: 'center',
@@ -250,7 +253,7 @@ export default function ImportRecordsModal({
 
           <ScrollView
             style={{ flexShrink: 1 }}
-            contentContainerStyle={{ padding: 20, gap: 16 }}
+            contentContainerStyle={{ padding: isMobile ? 14 : 20, gap: isMobile ? 14 : 16 }}
             showsVerticalScrollIndicator={true}
           >
             {/* Step 1: Choose Sales vs Expenses FIRST + Branch */}
@@ -364,13 +367,15 @@ export default function ImportRecordsModal({
                   </Text>
                 </View>
 
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', width: isMobile ? '100%' : undefined }}>
                   <TouchableOpacity
                     onPress={() => hasChosenType && downloadImportTemplate(entryType, entity)}
                     disabled={!hasChosenType}
                     style={{
+                      flex: isMobile ? 1 : undefined,
                       flexDirection: 'row',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: 6,
                       paddingHorizontal: 11,
                       paddingVertical: 8,
@@ -392,8 +397,10 @@ export default function ImportRecordsModal({
                     onPress={() => hasChosenType && fileInputRef.current?.click()}
                     disabled={!hasChosenType || parsing}
                     style={{
+                      flex: isMobile ? 1 : undefined,
                       flexDirection: 'row',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: 6,
                       paddingHorizontal: 14,
                       paddingVertical: 8,
@@ -432,6 +439,7 @@ export default function ImportRecordsModal({
                     <View
                       key={uf.id}
                       style={{
+                        width: isMobile ? '100%' : undefined,
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: 8,
@@ -443,11 +451,11 @@ export default function ImportRecordsModal({
                         backgroundColor: cardBg,
                       }}
                     >
-                      <FileSpreadsheet size={13} color={accentColor} />
-                      <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: textCol, maxWidth: 180 }}>
+                      <FileSpreadsheet size={13} color={accentColor} style={{ flexShrink: 0 }} />
+                      <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: textCol, flex: isMobile ? 1 : undefined, minWidth: 0, maxWidth: isMobile ? undefined : 180 }}>
                         {uf.fileName}
                       </Text>
-                      <Text style={{ fontSize: 11, color: mutedCol, fontVariant: ['tabular-nums'] }}>
+                      <Text style={{ fontSize: 11, color: mutedCol, fontVariant: ['tabular-nums'], flexShrink: 0 }}>
                         {`${uf.validCount} rows • ${formatPeso(uf.totalAmount)}`}
                       </Text>
                       <TouchableOpacity
@@ -614,10 +622,10 @@ export default function ImportRecordsModal({
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'flex-end',
+              justifyContent: isMobile ? 'space-between' : 'flex-end',
               gap: 10,
-              paddingHorizontal: 20,
-              paddingVertical: 14,
+              paddingHorizontal: isMobile ? 14 : 20,
+              paddingVertical: isMobile ? 12 : 14,
               borderTopWidth: 1,
               borderTopColor: borderCol,
               backgroundColor: subtleBg,
@@ -642,8 +650,10 @@ export default function ImportRecordsModal({
               onPress={handleImportSubmit}
               disabled={!hasChosenType || validRows.length === 0 || importing}
               style={{
+                flex: isMobile ? 1 : undefined,
                 flexDirection: 'row',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 6,
                 paddingHorizontal: 16,
                 paddingVertical: 9,

@@ -61,9 +61,9 @@ export default React.memo(function ConsumablesTableView({
 
   return (
     <View style={{ flex: 1, flexDirection: 'column' }}>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={true} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={true} contentContainerStyle={{ padding: isMobile ? 12 : 16, gap: isMobile ? 12 : 16, paddingBottom: 24 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isLight ? p.soft : `rgba(${p.rgb}, 0.15)`, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: isLight ? p.softBorder : `rgba(${p.rgb}, 0.3)` }}>
                 <Package size={18} color={p.primary} />
@@ -88,6 +88,7 @@ export default React.memo(function ConsumablesTableView({
         <ConsumablesRecordTable
           items={filteredItems}
           isLight={isLight}
+          isMobile={isMobile}
           styles={styles}
           p={p}
           onViewItem={onViewItem}
@@ -278,15 +279,15 @@ function ConsumablesDonutCard({ items, getParticulars, title, subtitle, isLight,
         </View>
       ) : (
         <View style={{ alignItems: 'center', gap: 16 }}>
-          <View style={{ width: 220, height: 220 }}>
+          <View style={{ width: isMobile ? 185 : 220, height: isMobile ? 185 : 220 }}>
             <ChartJsCanvas
               type="doughnut"
               data={chartData}
               options={chartOptions}
               plugins={[pctLabelsPlugin]}
               updateMode="none"
-              width={220}
-              height={220}
+              width={isMobile ? 185 : 220}
+              height={isMobile ? 185 : 220}
               accessibilityLabel="Consumables distribution donut chart"
             />
           </View>
@@ -368,14 +369,34 @@ function ConsumablesDonutCard({ items, getParticulars, title, subtitle, isLight,
   );
 }
 
-function ConsumablesRecordTable({ items, isLight, styles, p, onViewItem, onEditItem, onDeleteItem, isAdmin }) {
+function ConsumablesRecordTable({ items, isLight, isMobile = false, styles, p, onViewItem, onEditItem, onDeleteItem, isAdmin }) {
   const totalItems = items.length;
   const totalQty = items.reduce((sum, item) => sum + (parseFloat(item.quantity ?? item.previewData?.quantity) || 0), 0);
   const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount ?? item.previewData?.amount) || 0), 0);
 
+  const parseConsumableRow = (item, idx) => {
+    const preview = item.previewData || {};
+    const itemNumber = item.itemNo || preview.itemNo || `${idx + 1}`;
+    const dateVal = item.receiptDate || preview.date || item.scannedDate || item.createdAt || '-';
+    const particulars = item.title || preview.particulars || item.fileName?.replace(/\.item$/i, '') || '-';
+    const supplier = item.supplier || preview.supplier || (item.establishment && item.establishment !== item.entity ? item.establishment : '') || '-';
+    const orSiNo = item.orSiNo || preview.orSiNo || preview.or_si_no || '-';
+    const rawQty = item.quantity ?? preview.quantity ?? 1;
+    const qty = isNaN(parseFloat(rawQty)) ? 1 : parseFloat(rawQty);
+    const unitMeasure = item.unit || preview.unitMeasure || 'pcs';
+    const amount = parseFloat(item.amount) || parseFloat(preview.amount) || 0;
+    const unitCost = parseFloat(item.unitCost) || parseFloat(preview.unitCost) || (qty > 0 && amount > 0 ? (amount / qty) : 0);
+    const rawStatus = (item.status || preview.status || (qty <= 0 ? 'No Stock' : 'In Stock')).toLowerCase();
+    const isNoStock = rawStatus.includes('out') || rawStatus.includes('no') || qty <= 0;
+    const isLowStock = !isNoStock && rawStatus.includes('low');
+    const stockColor = isNoStock ? '#ef4444' : isLowStock ? '#f97316' : '#10b981';
+    const stockLabel = isNoStock ? 'No Stock' : isLowStock ? 'Low Stock' : 'In Stock';
+    return { itemNumber, dateVal, particulars, supplier, orSiNo, qty, unitMeasure, amount, unitCost, isNoStock, isLowStock, stockColor, stockLabel };
+  };
+
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, flexWrap: 'wrap', paddingHorizontal: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: isMobile ? 12 : 16, flexWrap: 'wrap', paddingHorizontal: 2 }}>
         <MiniStat label="ITEMS" value={String(totalItems)} isLight={isLight} valueColor={isLight ? '#0f172a' : '#f8fafc'} />
         <Divider isLight={isLight} />
         <MiniStat label="TOTAL QTY" value={totalQty.toLocaleString()} isLight={isLight} valueColor={p.primary} />
@@ -383,52 +404,124 @@ function ConsumablesRecordTable({ items, isLight, styles, p, onViewItem, onEditI
         <MiniStat label="TOTAL VALUE" value={`₱${totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} isLight={isLight} valueColor="#10b981" />
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={true} contentContainerStyle={{ minWidth: '100%' }}>
-        <View style={[styles.table, { minWidth: 1080, borderWidth: 1, borderColor: isLight ? '#e2e8f0' : '#334155', borderRadius: 12, overflow: 'hidden', backgroundColor: isLight ? '#ffffff' : '#1e293b' }]}>
-          <View style={[styles.tableRowHeader, isLight && styles.tableRowHeaderLight, { backgroundColor: isLight ? '#f8fafc' : '#162033', borderBottomWidth: 2, borderBottomColor: p.primary }]}>
-            <Text style={[styles.th, { width: 75, textAlign: 'center' }, isLight && styles.thLight]}>ITEM NO.</Text>
-            <Text style={[styles.th, { width: 105 }, isLight && styles.thLight]}>DATE</Text>
-            <Text style={[styles.th, { flex: 2, minWidth: 210 }, isLight && styles.thLight]}>PARTICULARS</Text>
-            <Text style={[styles.th, { flex: 1.3, minWidth: 150 }, isLight && styles.thLight]}>SUPPLIER</Text>
-            <Text style={[styles.th, { width: 125 }, isLight && styles.thLight]}>OR / SI NO.</Text>
-            <Text style={[styles.th, { width: 75, textAlign: 'right', paddingRight: 8 }, isLight && styles.thLight]}>QTY</Text>
-            <Text style={[styles.th, { width: 115, textAlign: 'center' }, isLight && styles.thLight]}>UNIT MEASURE</Text>
-            <Text style={[styles.th, { width: 115, textAlign: 'right', paddingRight: 8 }, isLight && styles.thLight]}>UNIT COST</Text>
-            <Text style={[styles.th, { width: 130, textAlign: 'right', paddingRight: 14 }, isLight && styles.thLight]}>AMOUNT</Text>
-            <Text style={[styles.th, { width: 105, textAlign: 'center' }, isLight && styles.thLight]}>ACTIONS</Text>
+      {items.length === 0 ? (
+        <View style={{ paddingVertical: 44, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: isLight ? '#ffffff' : '#1e293b', borderRadius: 12, borderWidth: 1, borderColor: isLight ? '#e2e8f0' : '#334155' }}>
+          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: isLight ? p.soft : `rgba(${p.rgb}, 0.15)`, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
+            <Package size={28} color={p.primary} />
           </View>
-
-          {items.length === 0 && (
-            <View style={{ paddingVertical: 50, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: isLight ? '#ffffff' : '#0f172a' }}>
-              <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: isLight ? p.soft : `rgba(${p.rgb}, 0.15)`, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
-                <Package size={28} color={p.primary} />
-              </View>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: isLight ? '#0f172a' : '#f8fafc', marginBottom: 6 }}>No consumables for this filter</Text>
-              <Text style={{ fontSize: 13, color: isLight ? '#64748b' : '#94a3b8', textAlign: 'center', maxWidth: 450 }}>
-                Try "Show All" or pick a different date/month. New records are added through the Ticket System.
-              </Text>
-            </View>
-          )}
-
+          <Text style={{ fontSize: 16, fontWeight: '700', color: isLight ? '#0f172a' : '#f8fafc', marginBottom: 6, textAlign: 'center' }}>No consumables for this filter</Text>
+          <Text style={{ fontSize: 13, color: isLight ? '#64748b' : '#94a3b8', textAlign: 'center', maxWidth: 450 }}>
+            Try "Show All" or pick a different date/month. New records are added through the Ticket System.
+          </Text>
+        </View>
+      ) : isMobile ? (
+        <View style={{ gap: 10 }}>
           {items.map((item, idx) => {
-            const preview = item.previewData || {};
-            const itemNumber = item.itemNo || preview.itemNo || `${idx + 1}`;
-            const dateVal = item.receiptDate || preview.date || item.scannedDate || item.createdAt || '-';
-            const particulars = item.title || preview.particulars || item.fileName?.replace(/\.item$/i, '') || '-';
-            const supplier = item.supplier || preview.supplier || (item.establishment && item.establishment !== item.entity ? item.establishment : '') || '-';
-            const orSiNo = item.orSiNo || preview.orSiNo || preview.or_si_no || '-';
-            const rawQty = item.quantity ?? preview.quantity ?? 1;
-            const qty = isNaN(parseFloat(rawQty)) ? 1 : parseFloat(rawQty);
-            const unitMeasure = item.unit || preview.unitMeasure || 'pcs';
-            const amount = parseFloat(item.amount) || parseFloat(preview.amount) || 0;
-            const unitCost = parseFloat(item.unitCost) || parseFloat(preview.unitCost) || (qty > 0 && amount > 0 ? (amount / qty) : 0);
-            const rawStatus = (item.status || preview.status || (qty <= 0 ? 'No Stock' : 'In Stock')).toLowerCase();
-            const isNoStock = rawStatus.includes('out') || rawStatus.includes('no') || qty <= 0;
-            const isLowStock = !isNoStock && rawStatus.includes('low');
-            const stockColor = isNoStock ? '#ef4444' : isLowStock ? '#f97316' : '#10b981';
-            const stockLabel = isNoStock ? 'No Stock' : isLowStock ? 'Low Stock' : 'In Stock';
-
+            const row = parseConsumableRow(item, idx);
             return (
+              <TouchableOpacity
+                key={item.id || idx}
+                onPress={() => onViewItem && onViewItem(item)}
+                style={{
+                  backgroundColor: isLight ? '#ffffff' : '#1e293b',
+                  borderWidth: 1,
+                  borderColor: isLight ? '#e2e8f0' : '#334155',
+                  borderRadius: 12,
+                  padding: 12,
+                  gap: 8,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: isLight ? '#f1f5f9' : '#0f172a' }}>
+                        <Text style={{ fontSize: 10.5, fontWeight: '700', color: isLight ? '#64748b' : '#94a3b8', fontVariant: ['tabular-nums'] }}>{`#${row.itemNumber}`}</Text>
+                      </View>
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 9999, backgroundColor: row.isNoStock ? 'rgba(239,68,68,0.12)' : row.isLowStock ? 'rgba(249,115,22,0.12)' : 'rgba(16,185,129,0.12)' }}>
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: row.stockColor }}>{row.stockLabel}</Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: isLight ? '#0f172a' : '#f8fafc' }} numberOfLines={2}>
+                      {row.particulars}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: row.amount > 0 ? '#10b981' : (isLight ? '#94a3b8' : '#64748b'), fontVariant: ['tabular-nums'] }}>
+                    {row.amount > 0 ? `₱${row.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '₱0.00'}
+                  </Text>
+                </View>
+
+                <Text style={{ fontSize: 11.5, color: isLight ? '#64748b' : '#94a3b8' }} numberOfLines={1}>
+                  {[row.dateVal, row.supplier !== '-' ? row.supplier : null, row.orSiNo !== '-' ? `Ref ${row.orSiNo}` : null].filter(Boolean).join(' · ')}
+                </Text>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: isLight ? '#f1f5f9' : '#334155' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: isLight ? p.soft : `rgba(${p.rgb}, 0.12)` }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: p.primary, fontVariant: ['tabular-nums'] }}>
+                        {`${row.qty} ${row.unitMeasure}`}
+                      </Text>
+                    </View>
+                    {row.unitCost > 0 ? (
+                      <Text style={{ fontSize: 11, color: isLight ? '#64748b' : '#94a3b8', fontVariant: ['tabular-nums'] }}>
+                        {`@ ₱${row.unitCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity
+                      style={[styles.btnActionIcon, isLight && styles.btnActionIconLight, { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View details for ${row.particulars}`}
+                      onPress={(e) => { e.stopPropagation?.(); onViewItem && onViewItem(item); }}
+                    >
+                      <Eye size={14} color={p.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.btnActionIcon, isLight && styles.btnActionIconLight, { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${row.particulars}`}
+                      onPress={(e) => { e.stopPropagation?.(); onEditItem && onEditItem(item); }}
+                    >
+                      <Edit3 size={14} color={isLight ? '#0284c7' : '#38bdf8'} />
+                    </TouchableOpacity>
+                    {isAdmin && (
+                      <TouchableOpacity
+                        style={[styles.btnActionIcon, isLight && styles.btnActionIconLight, { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${row.particulars}`}
+                        onPress={(e) => { e.stopPropagation?.(); onDeleteItem && onDeleteItem(item.id, item.fileName); }}
+                      >
+                        <Trash2 size={14} color="#ef4444" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={true} contentContainerStyle={{ minWidth: '100%' }}>
+          <View style={[styles.table, { minWidth: 1080, borderWidth: 1, borderColor: isLight ? '#e2e8f0' : '#334155', borderRadius: 12, overflow: 'hidden', backgroundColor: isLight ? '#ffffff' : '#1e293b' }]}>
+            <View style={[styles.tableRowHeader, isLight && styles.tableRowHeaderLight, { backgroundColor: isLight ? '#f8fafc' : '#162033', borderBottomWidth: 2, borderBottomColor: p.primary }]}>
+              <Text style={[styles.th, { width: 75, textAlign: 'center' }, isLight && styles.thLight]}>ITEM NO.</Text>
+              <Text style={[styles.th, { width: 105 }, isLight && styles.thLight]}>DATE</Text>
+              <Text style={[styles.th, { flex: 2, minWidth: 210 }, isLight && styles.thLight]}>PARTICULARS</Text>
+              <Text style={[styles.th, { flex: 1.3, minWidth: 150 }, isLight && styles.thLight]}>SUPPLIER</Text>
+              <Text style={[styles.th, { width: 125 }, isLight && styles.thLight]}>OR / SI NO.</Text>
+              <Text style={[styles.th, { width: 75, textAlign: 'right', paddingRight: 8 }, isLight && styles.thLight]}>QTY</Text>
+              <Text style={[styles.th, { width: 115, textAlign: 'center' }, isLight && styles.thLight]}>UNIT MEASURE</Text>
+              <Text style={[styles.th, { width: 115, textAlign: 'right', paddingRight: 8 }, isLight && styles.thLight]}>UNIT COST</Text>
+              <Text style={[styles.th, { width: 130, textAlign: 'right', paddingRight: 14 }, isLight && styles.thLight]}>AMOUNT</Text>
+              <Text style={[styles.th, { width: 105, textAlign: 'center' }, isLight && styles.thLight]}>ACTIONS</Text>
+            </View>
+
+            {items.map((item, idx) => {
+              const row = parseConsumableRow(item, idx);
+              const { itemNumber, dateVal, particulars, supplier, orSiNo, qty, unitMeasure, amount, unitCost, isNoStock, isLowStock, stockColor, stockLabel } = row;
+
+              return (
               <TouchableOpacity
                 key={item.id || idx}
                 style={[styles.tableRow, isLight && styles.tableRowLight, idx % 2 === 1 && (isLight ? styles.tableRowAltLight : styles.tableRowAlt), { minHeight: 46 }]}
@@ -515,9 +608,10 @@ function ConsumablesRecordTable({ items, isLight, styles, p, onViewItem, onEditI
                 </View>
               </TouchableOpacity>
             );
-          })}
-        </View>
-      </ScrollView>
+            })}
+          </View>
+        </ScrollView>
+      )}
     </View>
   );
 }
